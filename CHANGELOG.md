@@ -11,6 +11,18 @@
   `scripts/build_libbox.sh --core lx` builds its libbox,
   `scripts/release_libbox.sh --core lx` publishes it and
   `scripts/verify_libbox_release.sh` checks both cores.
+- Share links for the sing-box-lx core: the XHTTP transport on `vless://`,
+  `vmess://` and `trojan://` (`type=xhttp`, `mode`, Xray `extra` JSON
+  converted to the fork's fields), VLESS `encryption` and AmneziaWG
+  parameters on `wireguard://`; Clash / mihomo `xhttp-opts`, VLESS
+  `encryption` and `amnezia-wg-option`; `SingBoxShareLink.toLink()` writes
+  them back. The parsers take a `core:` (default: the linked core after
+  `initialize()`); on the standard core such links fail with "… requires
+  the sing-box-lx core", subscriptions skip them, `connect()` rejects such
+  outbounds and `connectToServers()` skips such servers.
+- WireGuard / AmneziaWG `.conf` files (wg-quick, awg-quick, the Amnezia
+  export): `SingBoxShareLink.parseWireGuardConfig()`, `isWireGuardConfig()`,
+  and as subscription content. Plain WireGuard files work on both cores.
 - Subscriptions by URL: `addSubscription()`, `updateSubscription()`,
   `updateSubscriptions(onlyStale:)`, `editSubscription()`,
   `removeSubscription()`, `getSubscriptions()`, `watchSubscriptions()`.

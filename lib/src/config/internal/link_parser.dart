@@ -2,8 +2,10 @@
 
 import 'dart:convert';
 
+import '../../models/core.dart';
 import '../../utils/validators.dart';
 import '../outbound.dart';
+import 'core_features.dart';
 import 'json_utils.dart';
 import 'uri_parts.dart';
 
@@ -85,8 +87,9 @@ String? schemeOf(String link) {
 }
 
 /// Parses a share link. Throws [FormatException] with a descriptive
-/// message when the link is malformed or unsupported.
-SingBoxOutbound parseShareLink(String link, {String? tag}) {
+/// message when the link is malformed or unsupported, also when it needs
+/// sing-box-lx features that [core] (default: [linkedCore]) lacks.
+SingBoxOutbound parseShareLink(String link, {String? tag, SingBoxCore? core}) {
   final trimmed = link.trim();
   if (trimmed.isEmpty) throw const FormatException('Share link is empty');
   final scheme = schemeOf(trimmed);
@@ -131,6 +134,7 @@ SingBoxOutbound parseShareLink(String link, {String? tag}) {
     for (final entry in parsed.json.entries)
       if (entry.key != 'type' && entry.key != 'tag') entry.key: entry.value,
   };
+  requireCore(json, core ?? linkedCore, trimmed);
   return SingBoxOutbound.fromJson(json, name: parsed.name, link: trimmed);
 }
 
@@ -253,6 +257,8 @@ Map<String, dynamic>? buildTransport({
   String? serviceName,
   String? headerType,
   String? earlyData,
+  String? mode,
+  Object? extra,
 }) {
   final hostValue = _nonEmpty(host);
   var pathValue = _nonEmpty(path);
@@ -317,9 +323,13 @@ Map<String, dynamic>? buildTransport({
     case 'quic':
       return {'type': 'quic'};
     case 'xhttp' || 'splithttp':
-      throw FormatException(
-        'XHTTP transport is not supported by sing-box',
-        link,
+      // sing-box-lx only; the caller checks the core (core_features.dart).
+      return buildXhttpTransport(
+        link: link,
+        host: hostValue,
+        path: pathValue,
+        mode: mode,
+        extra: extra,
       );
     case 'kcp' || 'mkcp':
       throw FormatException(
@@ -329,6 +339,114 @@ Map<String, dynamic>? buildTransport({
     default:
       throw FormatException('Unsupported transport "$network"', link);
   }
+}
+
+/// XHTTP modes of Xray and sing-box-lx.
+const xhttpModes = {'auto', 'packet-up', 'stream-up', 'stream-one'};
+
+/// Xray `extra` (XHTTP `splithttpSettings`) keys and their sing-box-lx names.
+const xhttpExtraKeys = {
+  'host': 'host',
+  'path': 'path',
+  'mode': 'mode',
+  'headers': 'headers',
+  'xPaddingBytes': 'x_padding_bytes',
+  'noGRPCHeader': 'no_grpc_header',
+  'noSSEHeader': 'no_sse_header',
+  'scMaxEachPostBytes': 'sc_max_each_post_bytes',
+  'scMinPostsIntervalMs': 'sc_min_posts_interval_ms',
+  'scMaxConcurrentPosts': 'sc_max_concurrent_posts',
+  'scMaxBufferedPosts': 'sc_max_buffered_posts',
+  'scStreamUpServerSecs': 'sc_stream_up_server_secs',
+  'serverMaxHeaderBytes': 'server_max_header_bytes',
+  'sessionPlacement': 'session_placement',
+  'sessionKey': 'session_key',
+  'seqPlacement': 'seq_placement',
+  'seqKey': 'seq_key',
+  'sessionIDTable': 'session_table',
+  'sessionIDLength': 'session_length',
+  'uplinkDataPlacement': 'uplink_data_placement',
+  'uplinkDataKey': 'uplink_data_key',
+  'uplinkChunkSize': 'uplink_chunk_size',
+  'uplinkHTTPMethod': 'uplink_http_method',
+  'xPaddingObfsMode': 'x_padding_obfs_mode',
+  'xPaddingPlacement': 'x_padding_placement',
+  'xPaddingKey': 'x_padding_key',
+  'xPaddingHeader': 'x_padding_header',
+  'xPaddingMethod': 'x_padding_method',
+};
+
+/// Xray `xmux` keys and their sing-box-lx names.
+const xmuxKeys = {
+  'maxConcurrency': 'max_concurrency',
+  'maxConnections': 'max_connections',
+  'cMaxReuseTimes': 'c_max_reuse_times',
+  'hMaxRequestTimes': 'h_max_request_times',
+  'hMaxReusableSecs': 'h_max_reusable_secs',
+  'hKeepAlivePeriod': 'h_keep_alive_period',
+};
+
+/// Xray range values: `{"from": a, "to": b}` becomes `"a-b"`; numbers,
+/// strings and `[a, b]` are kept (sing-box-lx accepts them).
+Object? _xhttpRange(Object? value) {
+  if (value is Map) {
+    final from = readInt(value['from']);
+    final to = readInt(value['to']);
+    if (from == null && to == null) return null;
+    return '${from ?? to}-${to ?? from}';
+  }
+  return value;
+}
+
+/// Builds the sing-box-lx `xhttp` transport from the Xray share link fields
+/// (`host`, `path`, `mode`) and [extra] (the Xray `splithttpSettings`
+/// object or its JSON text). Xray's `downloadSettings` has no sing-box-lx
+/// counterpart and is dropped.
+Map<String, dynamic> buildXhttpTransport({
+  required String link,
+  String? host,
+  String? path,
+  String? mode,
+  Object? extra,
+}) {
+  var settings = extra;
+  if (settings is String && settings.trim().isNotEmpty) {
+    try {
+      settings = jsonDecode(settings);
+    } on FormatException {
+      throw FormatException('XHTTP "extra" is not valid JSON', link);
+    }
+  }
+  final result = <String, dynamic>{'type': 'xhttp'};
+  if (settings is Map) {
+    for (final entry in settings.entries) {
+      final key = entry.key;
+      if (key == 'xmux' && entry.value is Map) {
+        final xmux = <String, dynamic>{
+          for (final x in (entry.value as Map).entries)
+            if (xmuxKeys[x.key] case final String name)
+              if (_xhttpRange(x.value) case final Object value) name: value,
+        };
+        if (xmux.isNotEmpty) result['xmux'] = xmux;
+        continue;
+      }
+      final name = xhttpExtraKeys[key];
+      if (name == null) continue;
+      final value = name == 'headers' ? entry.value : _xhttpRange(entry.value);
+      if (value == null || value == '') continue;
+      result[name] = value;
+    }
+  }
+  if (_nonEmpty(host) case final h?) result['host'] = h;
+  if (_nonEmpty(path) case final p?) result['path'] = p;
+  final modeValue = _nonEmpty(mode)?.toLowerCase() ?? result['mode'];
+  if (modeValue != null) {
+    if (!xhttpModes.contains(modeValue)) {
+      throw FormatException('Unsupported XHTTP mode "$modeValue"', link);
+    }
+    result['mode'] = modeValue;
+  }
+  return result;
 }
 
 /// The sing-box VLESS `flow` for [value]: Vision only on raw TCP; throws a
@@ -364,13 +482,11 @@ _Parsed _vless(String link) {
   if (uuid.isEmpty) throw FormatException('VLESS link has no UUID', link);
   final host = requireHost(p.host, link);
   final port = _port(p.port, 443);
-  final encryption = p.param(['encryption'])?.toLowerCase();
-  if (encryption != null && encryption != 'none') {
-    throw FormatException(
-      'VLESS encryption "$encryption" is not supported by sing-box',
-      link,
-    );
-  }
+  // The post-quantum layer of sing-box-lx (mlkem768x25519plus.…); the key
+  // is case-sensitive.
+  final encryption = p.param(['encryption']);
+  final hasEncryption =
+      encryption != null && encryption.toLowerCase() != 'none';
   final transport = _transportFromParams(p, link);
   final security = (p.param(['security']) ?? 'none').toLowerCase();
   final tls = _tlsFromParams(p, security, link);
@@ -382,6 +498,7 @@ _Parsed _vless(String link) {
       'server': host,
       'server_port': port,
       'uuid': uuid,
+      if (hasEncryption) 'encryption': encryption,
       if (flow != null) 'flow': flow,
       if (encoding != null) 'packet_encoding': encoding,
       if (tls != null) 'tls': tls,
@@ -428,6 +545,8 @@ Map<String, dynamic>? _transportFromParams(LinkParts p, String link) {
     serviceName: p.param(['servicename', 'service_name']),
     headerType: p.param(['headertype', 'header_type']),
     earlyData: p.param(['ed']),
+    mode: p.param(['mode']),
+    extra: p.param(['extra']),
   );
 }
 
@@ -550,6 +669,13 @@ _Parsed _vmessJson(String text, String? fragment, String link) {
     path: readString(map['path']),
     serviceName: net == 'grpc' ? readString(map['path']) : null,
     headerType: readString(map['type']),
+    // v2rayN keeps the XHTTP mode in `type` (the header type field).
+    mode:
+        readString(map['mode']) ??
+        (xhttpModes.contains(readString(map['type'])?.toLowerCase())
+            ? readString(map['type'])
+            : null),
+    extra: map['extra'],
   );
   final tlsValue = (readString(map['tls']) ?? '').toLowerCase();
   final tls = buildTls(
@@ -1128,6 +1254,37 @@ List<int>? parseReserved(String? value) {
   }
 }
 
+/// A number, or an `"N-M"` range string (AmneziaWG ranges); `null` for
+/// anything else.
+Object? intOrRange(String? value) {
+  final v = value?.trim();
+  if (v == null || v.isEmpty) return null;
+  if (int.tryParse(v) case final n?) return n;
+  final range = RegExp(r'^(\d+)\s*-\s*(\d+)$').firstMatch(v);
+  return range == null ? null : '${range[1]}-${range[2]}';
+}
+
+/// The AmneziaWG endpoint fields found by [lookup], which gets a field name
+/// in lower case without `_` (`jc`, `headerprotectionkey`), as the keys of
+/// share link queries and `.conf` files are written. Unset and zero values
+/// are left out.
+Map<String, dynamic> amneziaWgFields(String? Function(String key) lookup) {
+  final result = <String, dynamic>{};
+  for (final MapEntry(key: field, value: kind) in amneziaWgFieldKinds.entries) {
+    final raw = lookup(field.replaceAll('_', ''))?.trim();
+    if (raw == null || raw.isEmpty) continue;
+    final Object? value = switch (kind) {
+      'int' => int.tryParse(raw),
+      'range' => intOrRange(raw),
+      'bool' => const {'1', 'true', 'yes', 'on'}.contains(raw.toLowerCase()),
+      _ => raw,
+    };
+    if (value == null || value == 0 || value == false) continue;
+    result[field] = value;
+  }
+  return result;
+}
+
 _Parsed _wireguard(String link) {
   final p = splitLink(link);
   final privateKey =
@@ -1166,12 +1323,15 @@ _Parsed _wireguard(String link) {
     p.param(['keepalive', 'persistent_keepalive', 'persistentkeepalive']),
   );
   final mtu = readInt(p.param(['mtu']));
+  // AmneziaWG parameters (sing-box-lx only; the caller checks the core).
+  final amnezia = amneziaWgFields((key) => p.param([key, _snakeOf(key)]));
   return _Parsed(
     {
       'type': 'wireguard',
       if (mtu != null && mtu > 0) 'mtu': mtu,
       'address': addresses,
       'private_key': privateKey,
+      ...amnezia,
       'peers': [
         {
           'address': host,
@@ -1197,6 +1357,15 @@ _Parsed _wireguard(String link) {
     host,
     port,
   );
+}
+
+/// The snake_case name of a compact AmneziaWG key (`headerprotectionkey` ->
+/// `header_protection_key`); other keys are returned unchanged.
+String _snakeOf(String compact) {
+  for (final field in amneziaWgFieldKinds.keys) {
+    if (field.replaceAll('_', '') == compact) return field;
+  }
+  return compact;
 }
 
 /// Converts a legacy (removed in sing-box 1.13) WireGuard *outbound*

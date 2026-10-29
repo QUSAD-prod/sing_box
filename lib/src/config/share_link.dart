@@ -1,6 +1,8 @@
+import '../models/core.dart';
 import 'internal/link_parser.dart';
 import 'internal/link_writer.dart';
 import 'internal/subscription.dart';
+import 'internal/wireguard_conf.dart';
 import 'outbound.dart';
 
 /// Parses proxy share links and subscriptions into sing-box outbounds, and
@@ -11,7 +13,7 @@ import 'outbound.dart';
 ///
 /// | Scheme | Protocol | Notes |
 /// |--------|----------|-------|
-/// | `vless://` | VLESS | `security` none/tls/reality, `flow=xtls-rprx-vision`, transports tcp/ws/grpc/http(h2)/httpupgrade/quic |
+/// | `vless://` | VLESS | `security` none/tls/reality, `flow=xtls-rprx-vision`, transports tcp/ws/grpc/http(h2)/httpupgrade/quic; lx: `type=xhttp` (`mode`, `extra`), `encryption` |
 /// | `vmess://` | VMess | v2rayN base64 JSON, Xray URL style and Shadowrocket style |
 /// | `trojan://` | Trojan | TLS by default, same transports as VLESS |
 /// | `ss://` | Shadowsocks | SIP002 (base64 or plain user info), legacy base64, `obfs-local`/`v2ray-plugin` plugins |
@@ -21,12 +23,23 @@ import 'outbound.dart';
 /// | `socks://`, `socks5://`, `socks4://`, `socks4a://` | SOCKS | plain or base64 user info |
 /// | `http://`, `https://` | HTTP proxy | links with a path are rejected as web addresses |
 /// | `anytls://` | AnyTLS | `password@host:port?sni=…` |
-/// | `wireguard://`, `wg://` | WireGuard | sing-box **endpoint** ([SingBoxOutbound.isEndpoint]) |
+/// | `wireguard://`, `wg://` | WireGuard | sing-box **endpoint** ([SingBoxOutbound.isEndpoint]); lx: AmneziaWG `jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`, `i1`-`i5`, … |
 ///
-/// Unsupported by sing-box and rejected with a [FormatException]: XHTTP
-/// (`type=xhttp`), mKCP, VLESS encryption other than `none`, legacy XTLS
-/// flows, ShadowsocksR, TUIC v4 and Shadowsocks plugins other than
-/// `obfs-local`/`v2ray-plugin`.
+/// WireGuard / AmneziaWG `.conf` files are read by [parseWireGuardConfig]
+/// and [parseSubscription].
+///
+/// Features of the sing-box-lx core ([SingBoxCore.lx]): the XHTTP transport
+/// (`type=xhttp` on VLESS, VMess and Trojan links; Xray's `extra` JSON is
+/// converted, its `downloadSettings` dropped), VLESS `encryption`
+/// (`mlkem768x25519plus.…`) and AmneziaWG. The parsers take the `core` to
+/// target, by default the core of the app after `SingBox.initialize()` and
+/// [SingBoxCore.standard] before it; for a core without the feature [parse]
+/// throws a [FormatException] "… requires the sing-box-lx core" and
+/// [parseSubscription] skips the entry.
+///
+/// Unsupported by sing-box and rejected with a [FormatException]: mKCP,
+/// legacy XTLS flows, ShadowsocksR, TUIC v4 and Shadowsocks plugins other
+/// than `obfs-local`/`v2ray-plugin`.
 ///
 /// ```dart
 /// final outbound = SingBoxShareLink.parse(
@@ -49,20 +62,45 @@ abstract final class SingBoxShareLink {
   /// (`#fragment`, VMess `ps`), otherwise `<type>-<server>-<port>`.
   ///
   /// Throws a [FormatException] with a descriptive message for malformed
-  /// links, unknown schemes and features sing-box does not support.
-  static SingBoxOutbound parse(String link, {String? tag}) =>
-      parseShareLink(link, tag: tag);
+  /// links, unknown schemes and features sing-box does not support, also
+  /// for sing-box-lx features that [core] (see the class documentation)
+  /// lacks.
+  static SingBoxOutbound parse(String link, {String? tag, SingBoxCore? core}) =>
+      parseShareLink(link, tag: tag, core: core);
 
   /// Like [parse] but returns `null` instead of throwing.
-  static SingBoxOutbound? tryParse(String link, {String? tag}) {
+  static SingBoxOutbound? tryParse(
+    String link, {
+    String? tag,
+    SingBoxCore? core,
+  }) {
     try {
-      return parseShareLink(link, tag: tag);
+      return parseShareLink(link, tag: tag, core: core);
     } on FormatException {
       return null;
     } on ArgumentError {
       return null;
     }
   }
+
+  /// Parses a WireGuard / AmneziaWG configuration file (wg-quick /
+  /// awg-quick `.conf` with `[Interface]` and `[Peer]` sections, as the
+  /// Amnezia app exports it) into a `wireguard` endpoint. The AmneziaWG keys
+  /// of `[Interface]` (`Jc`, `Jmin`, `Jmax`, `S1`-`S4`, `H1`-`H4` incl.
+  /// `N-M` ranges, `I1`-`I5`, AWG 3 `HeaderProtectionKey`, …) need the
+  /// sing-box-lx core.
+  ///
+  /// The tag is [tag] if given, otherwise `wireguard-<server>-<port>`.
+  /// Throws a [FormatException] for a malformed file or an AmneziaWG file
+  /// on a core without AmneziaWG.
+  static SingBoxOutbound parseWireGuardConfig(
+    String text, {
+    String? tag,
+    SingBoxCore? core,
+  }) => parseWireGuardConf(text, tag: tag, core: core);
+
+  /// Whether [text] looks like a WireGuard `.conf` file.
+  static bool isWireGuardConfig(String text) => isWireGuardConf(text);
 
   /// Whether [link] uses a supported scheme.
   ///
@@ -86,6 +124,7 @@ abstract final class SingBoxShareLink {
   /// * a JSON array of outbound objects (or of share link strings) and a
   ///   single outbound object;
   /// * a SIP008 Shadowsocks JSON document (`{"servers": [...]}`);
+  /// * a WireGuard / AmneziaWG `.conf` file ([parseWireGuardConfig]);
   /// * a Clash / mihomo YAML configuration: its `proxies` (ss with obfs /
   ///   v2ray-plugin, vmess, vless with REALITY and Vision, trojan, hysteria,
   ///   hysteria2, tuic v5, wireguard, socks5, http, anytls, ssh; ws, grpc,
@@ -93,11 +132,14 @@ abstract final class SingBoxShareLink {
   ///   `proxy-groups`, `rules` and `dns` are ignored.
   ///
   /// Invalid lines and unsupported entries (for example ShadowsocksR,
-  /// Snell, XHTTP or `dialer-proxy` chains) are skipped. Duplicate tags get
-  /// a ` (2)`, ` (3)`, … suffix. Returns an empty list when nothing usable
-  /// is found.
-  static List<SingBoxOutbound> parseSubscription(String content) =>
-      parseSubscriptionContent(content);
+  /// Snell or `dialer-proxy` chains, and sing-box-lx features such as XHTTP
+  /// that [core] lacks, see the class documentation) are skipped. Duplicate
+  /// tags get a ` (2)`, ` (3)`, … suffix. Returns an empty list when nothing
+  /// usable is found.
+  static List<SingBoxOutbound> parseSubscription(
+    String content, {
+    SingBoxCore? core,
+  }) => parseSubscriptionContent(content, core: core);
 
   /// Converts a sing-box outbound (or WireGuard endpoint) object to a share
   /// link, using the formats understood by [parse].

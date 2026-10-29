@@ -241,6 +241,77 @@ void main() {
       );
     });
 
+    group('sing-box-lx core', () {
+      const xhttp =
+          'vless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443'
+          '?type=xhttp&security=tls&sni=example.com#XHTTP';
+      final requiresLx = throwsA(
+        isA<SingBoxConfigException>().having(
+          (e) => e.message,
+          'message',
+          contains('requires the sing-box-lx core'),
+        ),
+      );
+
+      test('the standard core rejects lx links and outbounds', () async {
+        await singBox.initialize();
+        await expectLater(singBox.connect(xhttp), requiresLx);
+        final xhttpOutbound =
+            SingBoxShareLink.parse(xhttp, core: SingBoxCore.lx).json;
+        await expectLater(
+          singBox.connect(jsonEncode(xhttpOutbound)),
+          requiresLx,
+        );
+        await expectLater(
+          singBox.connect(
+            jsonEncode({
+              'outbounds': [xhttpOutbound],
+            }),
+          ),
+          requiresLx,
+        );
+        expect(platform.started, isEmpty);
+      });
+
+      test('the parsers target the lx core after initialize()', () async {
+        // The group's setUp initialized with the standard core.
+        await singBox.debugReset();
+        platform.coreVersion = '1.14.4-lx.25';
+        await singBox.initialize();
+        expect(singBox.core, SingBoxCore.lx);
+        expect(
+          SingBoxShareLink.parse(xhttp).json['transport'],
+          containsPair('type', 'xhttp'),
+        );
+        await singBox.connect(xhttp);
+        expect(platform.started, hasLength(1));
+        await singBox.debugReset();
+        expect(() => SingBoxShareLink.parse(xhttp), throwsFormatException);
+      });
+
+      test('connectToServers skips lx servers on the standard core', () async {
+        await singBox.initialize();
+        final plain = SingBoxServerConfig.fromOutbound(
+          Map<String, dynamic>.from(_ssOutbound),
+          id: 'plain',
+          name: 'Plain',
+        );
+        final lx = SingBoxServerConfig.fromOutbound(
+          SingBoxShareLink.parse(xhttp, core: SingBoxCore.lx).json,
+          id: 'lx',
+          name: 'LX',
+        );
+        await singBox.connectToServers([plain, lx]);
+        final tags = _outboundsOf(platform.started.single).map((o) => o['tag']);
+        expect(tags, contains('Plain'));
+        expect(tags, isNot(contains('LX')));
+        await expectLater(
+          singBox.connectToServers([lx]),
+          throwsA(isA<SingBoxConfigException>()),
+        );
+      });
+    });
+
     test('combines several servers into one selector', () async {
       final a = SingBoxServerConfig.fromOutbound(
         Map<String, dynamic>.from(_ssOutbound),

@@ -748,7 +748,7 @@ in-memory implementation.
 
 | Scheme | Notes |
 | --- | --- |
-| `vless://` | TLS / Reality (`pbk`, `sid`, `spx`), Vision flow, `tcp`, `ws`, `grpc`, `http`/`h2`, `httpupgrade`, uTLS `fp`. XHTTP is not supported by sing-box. |
+| `vless://` | TLS / Reality (`pbk`, `sid`, `spx`), Vision flow, `tcp`, `ws`, `grpc`, `http`/`h2`, `httpupgrade`, uTLS `fp`. lx core: `type=xhttp` (`mode`, `extra`), `encryption` |
 | `vmess://` | v2rayN base64 JSON, Xray and Shadowrocket formats |
 | `trojan://` | TLS, transports as VLESS |
 | `ss://` | SIP002, SIP022 (2022 ciphers) and legacy formats, `obfs-local` / `v2ray-plugin` |
@@ -756,11 +756,15 @@ in-memory implementation.
 | `hysteria://` | v1 |
 | `tuic://` | v5 |
 | `anytls://` | AnyTLS |
-| `wireguard://`, `wg://` | WireGuard endpoint |
+| `wireguard://`, `wg://` | WireGuard endpoint. lx core: AmneziaWG `jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`, `i1`-`i5`, AWG 3 fields |
 | `socks://`, `socks5://`, `socks5h://`, `socks4://`, `http://`, `https://` | Plain proxies |
 
-`ssr://` (ShadowsocksR), XHTTP and mKCP transports are not supported by
-sing-box; such links fail with a `FormatException` that says so.
+`ssr://` (ShadowsocksR) and mKCP are not supported by sing-box; such links
+fail with a `FormatException` that says so. XHTTP (also on `vmess://` and
+`trojan://`), VLESS `encryption` and AmneziaWG need the
+[sing-box-lx core](#sing-box-lx-core): on the standard core the link fails
+with "… requires the sing-box-lx core" and subscriptions skip it.
+`SingBoxShareLink.toLink()` writes these features back.
 
 ## Supported subscription formats
 
@@ -773,6 +777,7 @@ sing-box; such links fail with a `FormatException` that says so.
 | sing-box JSON | A complete configuration (its proxy outbounds and endpoints are taken) or an outbound array |
 | SIP008 | Shadowsocks `{"servers": [...]}` |
 | Clash / mihomo YAML | The `proxies` list; `proxy-groups`, `rules` and `dns` are ignored |
+| WireGuard `.conf` | wg-quick / awg-quick `[Interface]` + `[Peer]` files (also `SingBoxShareLink.parseWireGuardConfig()`); AmneziaWG keys (`Jc`, `S1`-`S4`, `H1 = N-M`, `I1`-`I5`, `HeaderProtectionKey`, …) need the lx core |
 
 Clash / mihomo proxy types and options:
 
@@ -780,22 +785,23 @@ Clash / mihomo proxy types and options:
 | --- | --- |
 | `ss` | ciphers incl. 2022, `plugin: obfs` / `v2ray-plugin` (websocket), `udp-over-tcp` |
 | `vmess` | `cipher`, `alterId`, `tls`, `servername`, `global-padding`, `authenticated-length`, `packet-encoding` |
-| `vless` | `flow: xtls-rprx-vision`, `tls`, `reality-opts`, `packet-encoding` |
+| `vless` | `flow: xtls-rprx-vision`, `tls`, `reality-opts`, `packet-encoding`; lx core: `encryption` |
 | `trojan` | `sni`, `alpn` |
 | `hysteria` | `auth-str`, `obfs`, `up` / `down`, `ports`, receive windows (protocol `udp` only) |
 | `hysteria2` | `password`, `ports` + `hop-interval`, `obfs: salamander`, `up` / `down` |
 | `tuic` | v5 `uuid` + `password`, `congestion-controller`, `udp-relay-mode`, `reduce-rtt`, `heartbeat-interval` |
-| `wireguard` | `ip`, `ipv6`, keys, `reserved`, `mtu`, `peers` |
+| `wireguard` | `ip`, `ipv6`, keys, `reserved`, `mtu`, `peers`; lx core: `amnezia-wg-option` |
 | `socks5`, `http` | credentials; `tls` for `http` |
 | `anytls` | `password`, idle session options |
 | `ssh` | `username`, `password`, `private-key`, `host-key` |
 
 Common options: `network` `ws` (`ws-opts`, early data, `v2ray-http-upgrade`),
 `grpc`, `h2`, `http` (HTTP obfuscation); `skip-cert-verify`, `alpn`,
-`client-fingerprint` (uTLS), `smux`, `tfo`. Proxies sing-box cannot express
-are skipped: `ssr`, `snell`, `mieru`, TUIC v4, XHTTP and mKCP transports,
-`shadow-tls` / `restls` plugins, VLESS encryption, AmneziaWG and
-`dialer-proxy` chains.
+`client-fingerprint` (uTLS), `smux`, `tfo`; lx core: `xhttp` (`xhttp-opts`:
+`path`, `host`, `mode`, `headers`, `no-grpc-header`, `x-padding-bytes`,
+`sc-*`, `reuse-settings`). Proxies sing-box cannot express are skipped:
+`ssr`, `snell`, `mieru`, TUIC v4, mKCP, `shadow-tls` / `restls` plugins and
+`dialer-proxy` chains, and on the standard core the lx features above.
 
 ## sing-box-lx core
 
@@ -825,8 +831,19 @@ that need the lx core live in `SingBoxExtended.instance` (the same object as
 `SingBox.instance`) and throw a `SingBoxUnsupportedException` ("requires the
 sing-box-lx core") on the standard core.
 
-Status: the lx libbox is not published yet, build it with
-`scripts/build_libbox.sh android apple --core lx --install`. The plugin's
+Share links, subscriptions and `connect()` follow the linked core:
+`SingBoxShareLink.parse()` / `parseSubscription()` / `parseWireGuardConfig()`
+take a `core:` (default: the app's core after `initialize()`, the standard
+core before it). With the lx core they read XHTTP (Xray's `type=xhttp`,
+`mode` and `extra` JSON; its `downloadSettings` is not supported by the fork),
+VLESS `encryption` and AmneziaWG (`wireguard://` parameters, `.conf` files,
+mihomo `amnezia-wg-option`). With the standard core links with these
+features fail, subscriptions skip them, `connect()` throws a
+`SingBoxConfigException` for such outbounds and `connectToServers()` leaves
+such stored servers out.
+
+Status: the lx libbox is published (`libbox-v1.14.4-lx.25`); to build it
+yourself run `scripts/build_libbox.sh android apple --core lx --install`. The plugin's
 whole Android end-to-end suite passes on both cores; on iOS the simulator
 checks (no tunnel there) pass with both cores, with SwiftPM and CocoaPods. A
 running lx tunnel on an iPhone is not tested yet: the Network Extension has

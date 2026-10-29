@@ -82,6 +82,22 @@ Without `SING_BOX_BIN` the structural assertions still run and three tests are
 skipped. sing-box rejects unknown fields, so always run these tests after
 changing the config toolkit.
 
+Configs with sing-box-lx features (`test/config/lx_links_test.dart`) are
+checked by a sing-box-lx CLI of the `LIBBOX_LX_VERSION` in `SING_BOX_LX_BIN`
+(without it those checks are skipped silently). The fork needs its
+submodules; build it with the tags of the lx libbox:
+
+```bash
+git clone --depth 1 --branch v1.14.4-lx.25 https://github.com/Leadaxe/sing-box-lx.git /tmp/sing-box-lx
+git -C /tmp/sing-box-lx submodule update --init \
+  submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls
+(cd /tmp/sing-box-lx && go build -trimpath \
+  -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_xhttp,with_awg,with_lx_command,with_lx_chain,with_lx_idle_suspend,with_trusttunnel \
+  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.4-lx.25 -checklinkname=0" \
+  -o /tmp/sing-box-lx-cli ./cmd/sing-box)
+SING_BOX_BIN=/tmp/sing-box-cli SING_BOX_LX_BIN=/tmp/sing-box-lx-cli flutter test
+```
+
 ### Android end-to-end tests (emulator)
 
 ```bash

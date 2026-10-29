@@ -3,7 +3,9 @@
 
 import 'package:yaml/yaml.dart';
 
+import '../../models/core.dart';
 import '../outbound.dart';
+import 'core_features.dart';
 import 'json_utils.dart';
 import 'link_parser.dart';
 
@@ -15,13 +17,15 @@ bool isClashYaml(String text) =>
 /// Converts the `proxies` of a Clash / mihomo YAML configuration to sing-box
 /// outbounds (tags are the proxy names, not yet unique).
 ///
-/// Proxies that sing-box cannot express are skipped and reported to
-/// [onSkip] with the proxy name and the reason. `proxy-groups`, `rules`,
+/// Proxies that sing-box cannot express, or that need sing-box-lx features
+/// [core] (default: [linkedCore]) lacks, are skipped and reported to [onSkip]
+/// with the proxy name and the reason. `proxy-groups`, `rules`,
 /// `dns` and `proxy-providers` are ignored. Returns an empty list when
 /// [text] is not valid YAML or has no `proxies` list.
 List<SingBoxOutbound> parseClashProxies(
   String text, {
   void Function(String name, String reason)? onSkip,
+  SingBoxCore? core,
 }) {
   final Object? document;
   try {
@@ -41,6 +45,7 @@ List<SingBoxOutbound> parseClashProxies(
         '${_string(proxy, 'type') ?? 'proxy'}-${_string(proxy, 'server')}';
     try {
       final json = convertClashProxy(proxy)..['tag'] = name;
+      requireCore(json, core ?? linkedCore, name);
       result.add(SingBoxOutbound.fromJson(json, name: name));
     } on FormatException catch (e) {
       onSkip?.call(name, e.message);
@@ -173,13 +178,10 @@ Map<String, dynamic> _vmess(Map<String, dynamic> p, String name) {
 }
 
 Map<String, dynamic> _vless(Map<String, dynamic> p, String name) {
+  // sing-box-lx only; parseClashProxies checks the core.
   final encryption = _string(p, 'encryption');
-  if (encryption != null && encryption != 'none') {
-    throw FormatException(
-      'VLESS encryption is not supported by sing-box',
-      name,
-    );
-  }
+  final hasEncryption =
+      encryption != null && encryption.toLowerCase() != 'none';
   final transport = _transport(p, name);
   final reality = p.containsKey('reality-opts');
   final tls = _tls(p, name, enabled: reality || _bool(p, 'tls') == true);
@@ -188,6 +190,7 @@ Map<String, dynamic> _vless(Map<String, dynamic> p, String name) {
     'type': 'vless',
     ..._address(p, name),
     'uuid': _required(p, 'uuid', name),
+    if (hasEncryption) 'encryption': encryption,
     if (flow != null) 'flow': flow,
     if (_packetEncoding(p) case final encoding?) 'packet_encoding': encoding,
     if (tls != null) 'tls': tls,
@@ -289,9 +292,12 @@ Map<String, dynamic> _tuic(Map<String, dynamic> p, String name) {
 }
 
 Map<String, dynamic> _wireguard(Map<String, dynamic> p, String name) {
-  if (p.containsKey('amnezia-wg-option')) {
-    throw FormatException('AmneziaWG is not supported by sing-box', name);
-  }
+  // mihomo `amnezia-wg-option` (jc, jmin, jmax, s1, s2, h1-h4, i1-i5, …),
+  // sing-box-lx only; parseClashProxies checks the core.
+  final amnezia = {
+    for (final entry in _map(p['amnezia-wg-option']).entries)
+      entry.key.toLowerCase().replaceAll(RegExp('[-_]'), ''): entry.value,
+  };
   final privateKey = _required(p, 'private-key', name);
   final addresses = [
     for (final key in const ['ip', 'ipv6'])
@@ -312,6 +318,7 @@ Map<String, dynamic> _wireguard(Map<String, dynamic> p, String name) {
     if (mtu != null && mtu > 0) 'mtu': mtu,
     'address': addresses,
     'private_key': privateKey,
+    ...amneziaWgFields((key) => amnezia[key]?.toString()),
     'peers': peers,
   };
 }
@@ -507,9 +514,51 @@ Map<String, dynamic>? _transport(Map<String, dynamic> p, String name) {
       final method = _string(opts, 'method');
       if (method != null) transport['method'] = method.toUpperCase();
       return transport;
+    case 'xhttp' || 'splithttp':
+      // sing-box-lx only; parseClashProxies checks the core. mihomo's
+      // kebab-case options become the Xray names buildXhttpTransport reads.
+      final opts = _map(p['xhttp-opts']);
+      final extra = <String, dynamic>{
+        for (final entry in opts.entries)
+          if (_mihomoXhttpKeys[entry.key] case final String key)
+            key:
+                key == 'xmux'
+                    ? {
+                      for (final x in _map(entry.value).entries)
+                        _camelCase(x.key): x.value,
+                    }
+                    : entry.value,
+      };
+      return buildXhttpTransport(
+        link: name,
+        host: _string(opts, 'host'),
+        path: _string(opts, 'path'),
+        mode: _string(opts, 'mode'),
+        extra: extra,
+      );
     default:
       return buildTransport(network: network, link: name);
   }
+}
+
+/// mihomo `xhttp-opts` keys and their Xray (`extra`) names.
+const _mihomoXhttpKeys = {
+  'headers': 'headers',
+  'no-grpc-header': 'noGRPCHeader',
+  'x-padding-bytes': 'xPaddingBytes',
+  'sc-max-each-post-bytes': 'scMaxEachPostBytes',
+  'sc-min-posts-interval-ms': 'scMinPostsIntervalMs',
+  'reuse-settings': 'xmux',
+};
+
+/// `max-concurrency` -> `maxConcurrency`.
+String _camelCase(String key) {
+  final parts = key.split('-');
+  return parts.first +
+      parts
+          .skip(1)
+          .map((p) => p.isEmpty ? p : p[0].toUpperCase() + p.substring(1))
+          .join();
 }
 
 String? _packetEncoding(Map<String, dynamic> p) {

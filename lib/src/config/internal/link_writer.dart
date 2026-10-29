@@ -2,7 +2,9 @@
 
 import 'dart:convert';
 
+import 'core_features.dart';
 import 'json_utils.dart';
+import 'link_parser.dart';
 import 'uri_parts.dart';
 
 /// Outbound types [writeShareLink] can convert.
@@ -157,6 +159,26 @@ Map<String, String?> _transportParams(
       };
     case 'quic':
       return {'type': 'quic'};
+    case 'xhttp':
+      // sing-box-lx: the Xray share link form, other options in `extra`.
+      final extra = <String, dynamic>{
+        for (final MapEntry(key: xray, value: lx) in xhttpExtraKeys.entries)
+          if (!const {'host', 'path', 'mode'}.contains(lx) &&
+              transport[lx] != null)
+            xray: transport[lx],
+        if (_map(transport['xmux']) case final xmux? when xmux.isNotEmpty)
+          'xmux': {
+            for (final MapEntry(key: xray, value: lx) in xmuxKeys.entries)
+              if (xmux[lx] != null) xray: xmux[lx],
+          },
+      };
+      return {
+        'type': 'xhttp',
+        'host': readString(transport['host']),
+        'path': readString(transport['path']),
+        'mode': readString(transport['mode']),
+        'extra': extra.isEmpty ? null : jsonEncode(extra),
+      };
   }
   throw UnsupportedError('Transport "$type" has no share link format');
 }
@@ -167,7 +189,7 @@ String _vless(Map<String, dynamic> o) {
   final hasTls = tls != null && readBool(tls['enabled']) == true;
   final encoding = o['packet_encoding'];
   final params = <String, String?>{
-    'encryption': 'none',
+    'encryption': readString(o['encryption']) ?? 'none',
     'flow': readString(o['flow']),
     ..._tlsParams(tls),
     ..._transportParams(_map(o['transport']), hasTls: hasTls),
@@ -207,7 +229,9 @@ String _vmess(Map<String, dynamic> o) {
     'aid': '${readInt(o['alter_id']) ?? 0}',
     'scy': readString(o['security']) ?? 'auto',
     'net': net,
-    'type': t['headerType'] ?? 'none',
+    // v2rayN keeps the XHTTP mode in `type`.
+    'type': (net == 'xhttp' ? t['mode'] : t['headerType']) ?? 'none',
+    if (t['extra'] != null) 'extra': t['extra'],
     'host': t['host'] ?? '',
     'path': (net == 'grpc' ? t['serviceName'] : t['path']) ?? '',
     'tls': hasTls ? 'tls' : '',
@@ -406,6 +430,9 @@ String _wireguard(Map<String, dynamic> o) {
     'reserved': reserved is List ? reserved.join(',') : null,
     'allowedips': isDefaultAllowed ? null : allowed.join(','),
     'keepalive': readInt(peer['persistent_keepalive_interval'])?.toString(),
+    // AmneziaWG (sing-box-lx).
+    for (final field in amneziaWgFieldKinds.keys)
+      if (o[field] != null) field: '${o[field]}',
   };
   final privateKey = readString(o['private_key']) ?? '';
   return 'wireguard://${percentEncode(privateKey)}@'

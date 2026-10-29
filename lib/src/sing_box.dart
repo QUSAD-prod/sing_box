@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import '../sing_box_platform_interface.dart';
 import 'config/config.dart';
+import 'config/internal/core_features.dart' as core_features;
 import 'exceptions.dart';
 import 'latency_probe.dart';
 import 'models/clash_mode.dart';
@@ -182,6 +183,8 @@ class SingBox {
     _observer.info('Initializing sing_box');
     try {
       _runtimeInfo = await _platform.initialize(options);
+      // The parsers target the linked core from now on.
+      core_features.linkedCore = _runtimeInfo!.core;
       _state = SingBoxConnectionState(status: _runtimeInfo!.status);
       await _stateSubscription?.cancel();
       _stateSubscription = _platform.watchState().listen(
@@ -291,6 +294,7 @@ class SingBox {
     _isInitialized = false;
     _initializing = null;
     _runtimeInfo = null;
+    core_features.linkedCore = SingBoxCore.standard;
     await _ruleSets?.dispose();
     _ruleSets = null;
     manageRuleSets = true;
@@ -406,6 +410,21 @@ class SingBox {
     return paths;
   }
 
+  /// Throws a [SingBoxConfigException] when an outbound or endpoint of
+  /// [items] needs sing-box-lx features the linked [core] lacks.
+  void _requireCore(List<Object?> items) {
+    for (final item in items) {
+      if (item is! Map) continue;
+      final error = core_features.unsupportedByCore(
+        Map<String, dynamic>.from(item),
+        core,
+      );
+      if (error != null) {
+        throw SingBoxConfigException('${item['tag'] ?? item['type']}: $error');
+      }
+    }
+  }
+
   String _build(
     String input, {
     required SingBoxRoutingRules rules,
@@ -431,6 +450,14 @@ class SingBox {
             map.containsKey('inbounds') ||
             map.containsKey('route') ||
             map.containsKey('endpoints');
+        _requireCore(
+          isFull
+              ? [
+                ...?(map['outbounds'] as List?),
+                ...?(map['endpoints'] as List?),
+              ]
+              : [map],
+        );
         if (isFull) {
           return jsonEncode(
             applyRules
@@ -460,6 +487,7 @@ class SingBox {
         if (outbounds.isEmpty) {
           throw const SingBoxConfigException('The outbound list is empty.');
         }
+        _requireCore(outbounds);
         return jsonEncode(
           builder.build(
             outbounds,
@@ -471,7 +499,10 @@ class SingBox {
       }
       final outbounds = SingBoxShareLink.parseSubscription(trimmed);
       if (outbounds.isEmpty) {
-        // Surface the parser's error for a single link.
+        // Surface the parser's error for a single link or `.conf` file.
+        if (SingBoxShareLink.isWireGuardConfig(trimmed)) {
+          SingBoxShareLink.parseWireGuardConfig(trimmed);
+        }
         if (!trimmed.contains('\n')) SingBoxShareLink.parse(trimmed);
         throw const SingBoxConfigException(
           'No supported share links or JSON configuration found.',
@@ -691,7 +722,8 @@ class SingBox {
   /// `urltest` member ([SingBoxConfigBuilder.autoTag]).
   ///
   /// Switching between them later is instant with [selectOutbound] - no
-  /// reconnect needed. Disabled profiles and complete configs are skipped.
+  /// reconnect needed. Disabled profiles, complete configs and profiles that
+  /// need sing-box-lx features the linked [core] lacks are skipped.
   /// [selectedId] selects a profile initially (default: automatic selection
   /// by latency). [waitUntilConnected] and [timeout] work as in [connect].
   Future<void> connectToServers(
@@ -708,6 +740,10 @@ class SingBox {
       if (!server.enabled) continue;
       final outbound = server.outbound;
       if (outbound == null) continue;
+      if (core_features.unsupportedByCore(outbound, core) case final error?) {
+        _observer.warning('Skipping server ${server.name}: $error');
+        continue;
+      }
       var tag = server.name.isNotEmpty ? server.name : server.id;
       if (_reservedTags.contains(tag) || usedTags.contains(tag)) {
         var index = 2;
@@ -722,7 +758,8 @@ class SingBox {
     }
     if (outbounds.isEmpty) {
       throw const SingBoxConfigException(
-        'None of the servers can be combined (all disabled or complete configs).',
+        'None of the servers can be combined (all disabled, complete configs '
+        'or needing the sing-box-lx core).',
       );
     }
     await _connect(
