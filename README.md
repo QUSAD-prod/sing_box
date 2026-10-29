@@ -840,7 +840,9 @@ VLESS `encryption` and AmneziaWG (`wireguard://` parameters, `.conf` files,
 mihomo `amnezia-wg-option`). With the standard core links with these
 features fail, subscriptions skip them, `connect()` throws a
 `SingBoxConfigException` for such outbounds and `connectToServers()` leaves
-such stored servers out.
+such stored servers out. XHTTP (all modes, with REALITY), VLESS encryption
+(ML-KEM-768) and AmneziaWG 2 / 3 links and `.conf` files are tested end to
+end through the Android VPN against Xray-core 26.9.9 and sing-box-lx servers.
 
 Status: the lx libbox is published (`libbox-v1.14.4-lx.25`); to build it
 yourself run `scripts/build_libbox.sh android apple --core lx --install`. The plugin's

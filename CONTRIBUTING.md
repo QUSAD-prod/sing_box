@@ -116,6 +116,27 @@ servers in place, checks per-app lists, rule-set downloads, exact start errors
 and rapid toggles. For `permission_e2e_test.dart` stop the consent loop first
 (a fresh install has no consent).
 
+The sing-box-lx features run against real servers with an app built with the
+lx core. Start the servers with an [Xray-core](https://github.com/XTLS/Xray-core/releases)
+binary (VLESS + XHTTP in all modes, XHTTP + REALITY, VLESS encryption with
+ML-KEM-768; tested with v26.9.9) and the sing-box-lx CLI (AmneziaWG 2 and 3
+endpoints, see [Config tests](#config-tests-with-the-real-sing-box)):
+
+```bash
+SING_BOX_BIN=/tmp/sing-box-cli XRAY_BIN=/tmp/xray/xray SING_BOX_LX_BIN=/tmp/sing-box-lx-cli \
+  example/integration_test/server/run_e2e_server.sh &
+# host only: the lx CLI as the client of every server
+SING_BOX_LX_BIN=/tmp/sing-box-lx-cli E2E_LX_SERVERS=1 flutter test test/config/lx_servers_test.dart
+# through the VPN of the example app (local lx libbox, scripts/build_libbox.sh --core lx)
+cd example
+SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2
+```
+
+The server keys in `example/integration_test/server/` are test keys. Xray 26
+blocks private targets in `freedom` by default; `xray.json` allows the
+loopback probe with `finalRules`. The AmneziaWG server is the same fork, so
+interoperability with `amneziawg-go` itself is not covered.
+
 Lifecycle scenarios that cannot be automated well (closing the app, Quick
 Settings tile, boot start, app updates, Always-on VPN with lockdown) are checked
 with `example/lib/e2e_harness.dart`; see

@@ -474,7 +474,9 @@ class SingBox {
           ),
         );
       }
-      if (trimmed.startsWith('[')) {
+      // A WireGuard `.conf` starts with `[Interface]`, not a JSON array.
+      if (trimmed.startsWith('[') &&
+          !SingBoxShareLink.isWireGuardConfig(trimmed)) {
         final decoded = jsonDecode(trimmed);
         if (decoded is! List) {
           throw const SingBoxConfigException('Expected a JSON array.');

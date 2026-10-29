@@ -289,6 +289,23 @@ void main() {
         expect(() => SingBoxShareLink.parse(xhttp), throwsFormatException);
       });
 
+      test('connects with a WireGuard .conf', () async {
+        await singBox.connect('''
+[Interface]
+PrivateKey = 4JcQRON3hnnimIL+nnRdM7RvH2HTn2W8+ONIE11GR3c=
+Address = 10.0.0.2/32
+
+[Peer]
+PublicKey = 6c9zBiDfy3VPmq5jKg+rfn25mf2EwFxdC633HEBjECI=
+Endpoint = vpn.example.com:51820
+''');
+        final config = _decode(platform.started.single);
+        final endpoints =
+            (config['endpoints'] as List).cast<Map<String, dynamic>>();
+        expect(endpoints.single['type'], 'wireguard');
+        expect(endpoints.single['peers'][0]['address'], 'vpn.example.com');
+      });
+
       test('connectToServers skips lx servers on the standard core', () async {
         await singBox.initialize();
         final plain = SingBoxServerConfig.fromOutbound(

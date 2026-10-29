@@ -1,0 +1,87 @@
+// End-to-end test of the sing-box-lx features through the VPN of an example
+// app built with the lx core (`SING_BOX_CORE=lx`). Start the servers with
+// `SING_BOX_BIN=… XRAY_BIN=… SING_BOX_LX_BIN=… integration_test/server/run_e2e_server.sh`
+// and keep `integration_test/server/grant_vpn_consent.sh` running:
+//
+//   SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart --dart-define=E2E_HOST=10.0.2.2
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:sing_box/sing_box.dart';
+
+import 'lx_links.dart';
+
+const host = String.fromEnvironment('E2E_HOST', defaultValue: '10.0.2.2');
+
+final singBox = SingBox.instance;
+
+Future<String> fetchProbe({
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final client = HttpClient()..connectionTimeout = timeout;
+  try {
+    final request = await client.getUrl(Uri.parse(lxProbeUrl)).timeout(timeout);
+    final response = await request.close().timeout(timeout);
+    return (await response.transform(utf8.decoder).join()).trim();
+  } finally {
+    client.close(force: true);
+  }
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() async {
+    await singBox.initialize();
+    for (var i = 0; i < 30 && !await singBox.hasVpnPermission(); i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    singBox.configOptions = const SingBoxConfigOptions(
+      urlTestUrl: lxProbeUrl,
+      logLevel: SingBoxConfigLogLevel.debug,
+    );
+  });
+
+  tearDownAll(() async {
+    if (singBox.status != SingBoxConnectionStatus.disconnected) {
+      await singBox.disconnect();
+    }
+  });
+
+  testWidgets('the app links the lx core', (tester) async {
+    expect(singBox.core, SingBoxCore.lx);
+    expect(await singBox.getSingBoxVersion(), contains('-lx.'));
+  });
+
+  for (final MapEntry(key: name, value: link) in lxServerLinks(host).entries) {
+    testWidgets('$name through the tunnel', (tester) async {
+      // Links and `.conf` files go through the same connect() input path.
+      await singBox.connect(link);
+      expect(singBox.isConnected, isTrue);
+      expect(await fetchProbe(), 'sing-box-e2e-ok');
+      final ping = await singBox.pingCurrentServer();
+      expect(ping.success, isTrue, reason: '$ping');
+      await singBox.disconnect();
+      await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
+    });
+  }
+
+  testWidgets('a subscription with every lx server', (tester) async {
+    final links = lxServerLinks(host).values.where((l) => l.contains('://'));
+    final servers = await singBox.importServerConfigs(links.join('\n'));
+    expect(servers, hasLength(links.length));
+    await singBox.connectToServers(servers);
+    expect(await fetchProbe(), 'sing-box-e2e-ok');
+    final results = await singBox.pingServers(servers).toList();
+    for (final result in results) {
+      expect(result.success, isTrue, reason: '$result');
+    }
+    await singBox.disconnect();
+    await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
+    for (final server in servers) {
+      await singBox.removeServerConfig(server.id);
+    }
+  });
+}
