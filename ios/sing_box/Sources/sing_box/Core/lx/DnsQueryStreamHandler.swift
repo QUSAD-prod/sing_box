@@ -162,6 +162,12 @@ private final class Handler: CoreCommandClientHandler, LibboxCommandClientHandle
     init(_ owner: DnsQueryStreamHandler, token: UInt64) {
         self.owner = owner
         self.token = token
+        super.init()
+        onDnsQuery = { [weak self] query in
+            guard let self, let query else { return }
+            let payload = query.toMap()
+            self.dispatch { $0.send(payload) }
+        }
     }
 
     private func dispatch(_ block: @escaping (DnsQueryStreamHandler) -> Void) {
@@ -176,21 +182,34 @@ private final class Handler: CoreCommandClientHandler, LibboxCommandClientHandle
         dispatch { $0.onDisconnected() }
     }
 
-    override func writeDNSQuery(_ query: LibboxDnsQuery?) {
-        guard let query else { return }
-        let payload = query.toMap()
-        dispatch { $0.send(payload) }
-    }
+    // The other command client callbacks are not used by this stream.
+    func clearLogs() {}
+
+    func setDefaultLogLevel(_ level: Int32) {}
+
+    func writeLogs(_ messageList: LibboxLogIteratorProtocol?) {}
+
+    func writeStatus(_ message: LibboxStatusMessage?) {}
+
+    func writeGroups(_ message: LibboxOutboundGroupIteratorProtocol?) {}
+
+    func writeOutbounds(_ message: LibboxOutboundGroupItemIteratorProtocol?) {}
+
+    func initializeClashMode(_ modeList: LibboxStringIteratorProtocol?, currentMode: String?) {}
+
+    func updateClashMode(_ newMode: String?) {}
+
+    func write(_ events: LibboxConnectionEvents?) {}
 }
 
 private extension LibboxDnsQuery {
     /// The `SingBoxDnsQuery` map of `doc/platform_channel.md`.
     func toMap() -> [String: Any] {
-        var answers: [[String: Any]] = []
+        var answerList: [[String: Any]] = []
         if let iterator = answers() {
             while iterator.hasNext() {
                 if let answer = iterator.next() {
-                    answers.append([
+                    answerList.append([
                         "name": answer.name,
                         "type": answer.type,
                         "rData": answer.rData,
@@ -221,7 +240,7 @@ private extension LibboxDnsQuery {
             "fanned": fanned,
             "survival": survival,
             "process": process as Any,
-            "answers": answers,
+            "answers": answerList,
         ]
     }
 }

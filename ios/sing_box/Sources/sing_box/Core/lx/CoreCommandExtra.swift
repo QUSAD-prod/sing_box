@@ -5,7 +5,7 @@ import Libbox
 /// `Core/standard` for the standard core, which has none).
 enum CoreCommandExtra {
     static func getPool(client: LibboxCommandClient, groupTag: String) throws -> [[String: Any]] {
-        guard let iterator = try client.getPool(groupTag) else { return [] }
+        let iterator = try client.getPool(groupTag)
         var result: [[String: Any]] = []
         while iterator.hasNext() {
             if let slot = iterator.next() {
@@ -20,7 +20,7 @@ enum CoreCommandExtra {
     }
 
     static func getRules(client: LibboxCommandClient) throws -> [[String: Any]] {
-        guard let iterator = try client.getRules() else { return [] }
+        let iterator = try client.getRules()
         var result: [[String: Any]] = []
         while iterator.hasNext() {
             if let rule = iterator.next() {

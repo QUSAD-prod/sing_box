@@ -5,6 +5,8 @@ import Foundation
 /// the `CommandDNS` subscription exists only in the sing-box-lx libbox (see
 /// `Core/lx`). The Dart layer refuses the stream earlier anyway.
 final class DnsQueryStreamHandler: NSObject, FlutterStreamHandler {
+    init(isServiceActive _: @escaping () -> Bool) {}
+
     func onListen(withArguments _: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
         events(
             FlutterError(
