@@ -36,6 +36,7 @@ export 'src/models/connection_status.dart';
 export 'src/models/core.dart';
 export 'src/models/core_report.dart' hide loadCoreReports;
 export 'src/models/log_entry.dart';
+export 'src/models/lx_observability.dart';
 export 'src/models/network_quality.dart';
 export 'src/models/outbound_group.dart';
 export 'src/models/ping_result.dart';

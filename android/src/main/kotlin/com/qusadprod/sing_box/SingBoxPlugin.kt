@@ -94,6 +94,7 @@ class SingBoxPlugin :
             "notifications" to NotificationsStreamHandler(),
             "network_quality" to NetworkQualityStreamHandler(context, scope),
             "stun" to StunStreamHandler(context, scope),
+            "dns_queries" to createDnsQueryStreamHandler(scope),
         )
         for ((name, handler) in handlers) {
             eventChannels += EventChannel(binding.binaryMessenger, "sing_box/$name").apply {
@@ -232,6 +233,10 @@ class SingBoxPlugin :
             "setGroupExpand" -> command(result) {
                 it.setGroupExpand(call.requireString("groupTag"), call.argument<Boolean>("expand") ?: false)
             }
+            "getPool" -> commandResult(result) {
+                CoreCommandExtra.getPool(it, call.requireString("groupTag"))
+            }
+            "getRules" -> commandResult(result) { CoreCommandExtra.getRules(it) }
             "storageRead" -> respond(result) { io { KeyValueStorage(context).read(call.requireString("key")) } }
             "storageWrite" -> respond(result) {
                 val key = call.requireString("key")

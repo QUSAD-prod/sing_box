@@ -13,6 +13,7 @@ import 'src/models/connection.dart';
 import 'src/models/connection_stats.dart';
 import 'src/models/connection_status.dart';
 import 'src/models/log_entry.dart';
+import 'src/models/lx_observability.dart';
 import 'src/models/network_quality.dart';
 import 'src/models/outbound_group.dart';
 import 'src/models/runtime_info.dart';
@@ -282,6 +283,22 @@ abstract class SingBoxPlatform extends PlatformInterface {
   }
 
   // ---------------------------------------------------------------------------
+  // sing-box-lx observability
+  // ---------------------------------------------------------------------------
+
+  /// The round-robin rotation pool of the `urltest` group [groupTag]
+  /// (sing-box-lx; empty for non-round-robin groups and unknown tags).
+  Future<List<SingBoxPoolSlot>> getPool(String groupTag) {
+    throw UnimplementedError('getPool() has not been implemented.');
+  }
+
+  /// A snapshot of the routing rule table of the running core: route rules
+  /// and DNS rules (sing-box-lx).
+  Future<List<SingBoxRuleSnapshot>> getRules() {
+    throw UnimplementedError('getRules() has not been implemented.');
+  }
+
+  // ---------------------------------------------------------------------------
   // Storage
   // ---------------------------------------------------------------------------
 
@@ -302,6 +319,11 @@ abstract class SingBoxPlatform extends PlatformInterface {
   /// Tunnel state updates. Emits the current state first.
   Stream<SingBoxConnectionState> watchState() {
     throw UnimplementedError('watchState() has not been implemented.');
+  }
+
+  /// DNS resolutions of the running core (sing-box-lx).
+  Stream<SingBoxDnsQuery> watchDnsQueries() {
+    throw UnimplementedError('watchDnsQueries() has not been implemented.');
   }
 
   /// Traffic statistics, about once per second while connected.

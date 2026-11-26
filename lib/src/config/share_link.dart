@@ -24,6 +24,7 @@ import 'outbound.dart';
 /// | `http://`, `https://` | HTTP proxy | links with a path are rejected as web addresses |
 /// | `anytls://` | AnyTLS | `password@host:port?sni=…` |
 /// | `wireguard://`, `wg://` | WireGuard | sing-box **endpoint** ([SingBoxOutbound.isEndpoint]); lx: AmneziaWG `jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`, `i1`-`i5`, … |
+/// | `tt://` | TrustTunnel | sing-box-lx only (`tt://?<payload>`, DEEP_LINK.md v2): the first address is the node, `custom_sni`/hostname → `tls.server_name`, the DER certificate chain becomes PEM, HTTP/3 → `quic`; `anti_dpi` and `dns_upstreams` are dropped, `subscription_url` and `client_random` links fail with a clear message |
 ///
 /// WireGuard / AmneziaWG `.conf` files are read by [parseWireGuardConfig]
 /// and [parseSubscription].

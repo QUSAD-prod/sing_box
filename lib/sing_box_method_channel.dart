@@ -13,6 +13,7 @@ import 'src/models/connection.dart';
 import 'src/models/connection_stats.dart';
 import 'src/models/connection_status.dart';
 import 'src/models/log_entry.dart';
+import 'src/models/lx_observability.dart';
 import 'src/models/network_quality.dart';
 import 'src/models/outbound_group.dart';
 import 'src/models/settings.dart';
@@ -77,7 +78,13 @@ class MethodChannelSingBox extends SingBoxPlatform {
 
   /// Event channel for STUN tests.
   @visibleForTesting
+  /// Event channel for the STUN test.
+  @visibleForTesting
   final stunEventChannel = const EventChannel('sing_box/stun');
+
+  /// Event channel for DNS queries of the running core (sing-box-lx).
+  @visibleForTesting
+  final dnsQueriesEventChannel = const EventChannel('sing_box/dns_queries');
 
   late final Stream<SingBoxConnectionState> _state = _events(
     statusEventChannel,
@@ -118,6 +125,11 @@ class MethodChannelSingBox extends SingBoxPlatform {
   late final Stream<SingBoxNotification> _notifications = _events(
     notificationsEventChannel,
     (event) => SingBoxNotification.fromMap(event as Map),
+  );
+
+  late final Stream<SingBoxDnsQuery> _dnsQueries = _events(
+    dnsQueriesEventChannel,
+    (event) => SingBoxDnsQuery.fromMap(event as Map),
   );
 
   static List<T> _list<T>(
@@ -344,6 +356,32 @@ class MethodChannelSingBox extends SingBoxPlatform {
       _invoke<void>('setGroupExpand', {'groupTag': groupTag, 'expand': expand});
 
   // ---------------------------------------------------------------------------
+  // sing-box-lx observability
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<List<SingBoxPoolSlot>> getPool(String groupTag) async {
+    final result = await _invoke<List<Object?>>('getPool', {
+      'groupTag': groupTag,
+    });
+    if (result == null) return const [];
+    return result
+        .whereType<Map<dynamic, dynamic>>()
+        .map(SingBoxPoolSlot.fromMap)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<SingBoxRuleSnapshot>> getRules() async {
+    final result = await _invoke<List<Object?>>('getRules');
+    if (result == null) return const [];
+    return result
+        .whereType<Map<dynamic, dynamic>>()
+        .map(SingBoxRuleSnapshot.fromMap)
+        .toList(growable: false);
+  }
+
+  // ---------------------------------------------------------------------------
   // Storage
   // ---------------------------------------------------------------------------
 
@@ -379,6 +417,9 @@ class MethodChannelSingBox extends SingBoxPlatform {
 
   @override
   Stream<List<SingBoxConnection>> watchConnections() => _connections;
+
+  @override
+  Stream<SingBoxDnsQuery> watchDnsQueries() => _dnsQueries;
 
   @override
   Stream<SingBoxNotification> watchNotifications() => _notifications;

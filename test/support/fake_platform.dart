@@ -42,6 +42,7 @@ class FakeSingBoxPlatform extends SingBoxPlatform
   final clashMode = StreamController<SingBoxClashMode>.broadcast();
   final connections = StreamController<List<SingBoxConnection>>.broadcast();
   final notifications = StreamController<SingBoxNotification>.broadcast();
+  final dnsQueries = StreamController<SingBoxDnsQuery>.broadcast();
 
   /// Events replayed by [runNetworkQualityTest].
   List<SingBoxNetworkQuality> networkQualityEvents = const [];
@@ -54,6 +55,12 @@ class FakeSingBoxPlatform extends SingBoxPlatform
 
   /// The status the fake tunnel is in (updated by [emitState]).
   SingBoxConnectionStatus status = SingBoxConnectionStatus.disconnected;
+
+  /// Returned by [getPool].
+  List<SingBoxPoolSlot> poolSlots = const [];
+
+  /// Returned by [getRules].
+  List<SingBoxRuleSnapshot> ruleSnapshots = const [];
 
   /// Whether [start] drives the fake tunnel to `connected`.
   bool connectOnStart = true;
@@ -384,6 +391,21 @@ class FakeSingBoxPlatform extends SingBoxPlatform
 
   @override
   Stream<SingBoxNotification> watchNotifications() => notifications.stream;
+
+  @override
+  Stream<SingBoxDnsQuery> watchDnsQueries() => dnsQueries.stream;
+
+  @override
+  Future<List<SingBoxPoolSlot>> getPool(String groupTag) async {
+    calls.add('getPool:$groupTag');
+    return poolSlots;
+  }
+
+  @override
+  Future<List<SingBoxRuleSnapshot>> getRules() async {
+    calls.add('getRules');
+    return ruleSnapshots;
+  }
 
   @override
   Stream<SingBoxNetworkQuality> runNetworkQualityTest({

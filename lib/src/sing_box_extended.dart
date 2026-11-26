@@ -50,4 +50,38 @@ class SingBoxExtended extends SingBox {
       groupStrategy: strategy,
     );
   }
+
+  /// The round-robin rotation pool of the `urltest` group [groupTag]: which
+  /// outbounds are in rotation and their last measured delay. An empty list
+  /// means the group is not round-robin (or the tag is unknown). Needs a
+  /// running tunnel and the sing-box-lx core.
+  Future<List<SingBoxPoolSlot>> getPool(String groupTag) async {
+    if (core != SingBoxCore.lx) {
+      throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
+    }
+    _ensureInitialized();
+    return _platform.getPool(groupTag);
+  }
+
+  /// A snapshot of the routing rule table of the running core: route rules
+  /// and DNS rules ([SingBoxRuleSnapshot.isDns] tells them apart). Needs a
+  /// running tunnel and the sing-box-lx core.
+  Future<List<SingBoxRuleSnapshot>> getRules() async {
+    if (core != SingBoxCore.lx) {
+      throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
+    }
+    _ensureInitialized();
+    return _platform.getRules();
+  }
+
+  /// DNS resolutions of the running core. Needs the sing-box-lx core; the
+  /// stream stays silent while the tunnel is stopped and resumes after it
+  /// restarts.
+  Stream<SingBoxDnsQuery> watchDnsQueries() {
+    if (core != SingBoxCore.lx) {
+      throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
+    }
+    _ensureInitialized();
+    return _platform.watchDnsQueries();
+  }
 }

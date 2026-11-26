@@ -850,6 +850,11 @@ profile, `roundRobin` balances the connections over a rotating pool of
 profiles (needs the lx core; `SingBoxConfigBuilder.build(groupStrategy:)`
 writes `mode: round_robin` into generated configurations).
 
+While the lx tunnel runs, `SingBoxExtended.getPool(groupTag)` shows which
+profiles are in the rotation pool with their delays, `getRules()` returns
+the route and DNS rules of the running core, and `watchDnsQueries()` a
+stream of every DNS resolution (server, records and the process that asked).
+
 Status: the lx libbox is published (`libbox-v1.14.4-lx.25`); to build it
 yourself run `scripts/build_libbox.sh android apple --core lx --install`. The plugin's
 whole Android end-to-end suite passes on both cores; on iOS the simulator

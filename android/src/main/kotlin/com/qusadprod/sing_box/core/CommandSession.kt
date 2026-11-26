@@ -75,6 +75,22 @@ internal abstract class CommandSession(
     protected open fun onClashMode(mode: String) {}
     protected open fun onConnectionEvents(events: ConnectionEvents) {}
 
+    /// DNS-query events of the `CommandDNS` subscription (sing-box-lx only;
+    /// see `CoreCommandClientHandler.writeDNSQuery`).
+    protected open fun onDnsQuery(query: Map<String, Any?>?) {}
+
+    /// Extra [CommandClientOptions] of the linked core, applied after
+    /// `addCommand(command)` (sing-box-lx sets `dnsIncludeAnswers`).
+    protected open fun configureOptions(options: CommandClientOptions) {}
+
+    private fun receiveDnsQuery(query: Map<String, Any?>?) {
+        if (synchronized(lock) { job != null }) {
+            runCatching { onDnsQuery(query) }.onFailure {
+                Log.w(TAG, "command $command dns query handler", it)
+            }
+        }
+    }
+
     private suspend fun run() {
         while (coroutineContext.isActive) {
             val state = ServiceState.current
@@ -91,6 +107,7 @@ internal abstract class CommandSession(
                 val options = CommandClientOptions().apply {
                     addCommand(command)
                     statusInterval = STATUS_INTERVAL_NS
+                    configureOptions(this)
                 }
                 newClient = Libbox.newCommandClient(Handler(myEpoch, disconnected), options)
                 client = newClient
@@ -133,7 +150,7 @@ internal abstract class CommandSession(
     private inner class Handler(
         private val epoch: Long,
         private val disconnected: Channel<Unit>,
-    ) : CoreCommandClientHandler() {
+    ) : CoreCommandClientHandler(::receiveDnsQuery) {
         private inline fun ifActive(block: () -> Unit) {
             if (isActive(epoch)) runCatching(block).onFailure { Log.w(TAG, "command $command handler", it) }
         }

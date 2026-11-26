@@ -17,6 +17,7 @@ import 'models/connection_status.dart';
 import 'models/core.dart';
 import 'models/core_report.dart';
 import 'models/log_entry.dart';
+import 'models/lx_observability.dart';
 import 'models/network_quality.dart';
 import 'models/outbound_group.dart';
 import 'models/ping_result.dart';

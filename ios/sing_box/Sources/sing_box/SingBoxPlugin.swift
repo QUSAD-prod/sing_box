@@ -17,6 +17,7 @@ public class SingBoxPlugin: NSObject, FlutterPlugin {
     private var controller: TunnelController?
     private var paths: SingBoxPaths?
     private var commandStreams: [CommandStreamHandler] = []
+    private var dnsQueryStreams: [DnsQueryStreamHandler] = []
     private var eventChannels: [FlutterEventChannel] = []
     private var statusListener: UUID?
 
@@ -69,6 +70,9 @@ public class SingBoxPlugin: NSObject, FlutterPlugin {
         add("notifications", NotificationStreamHandler(paths: { [weak self] in self?.paths }))
         add("network_quality", OneShotTestStreamHandler(kind: .networkQuality, isServiceActive: isActive))
         add("stun", OneShotTestStreamHandler(kind: .stun, isServiceActive: isActive))
+        let dnsQueries = DnsQueryStreamHandler(isServiceActive: isActive)
+        dnsQueryStreams.append(dnsQueries)
+        add("dns_queries", dnsQueries)
     }
 
     // MARK: - Method channel
@@ -235,6 +239,15 @@ public class SingBoxPlugin: NSObject, FlutterPlugin {
                 let status = try client.getSystemProxyStatus()
                 return ["available": status.available, "enabled": status.enabled]
             }
+        case "getPool":
+            let group = try requireString(args, "groupTag")
+            return try await commandResult { client -> Any? in
+                try CoreCommandExtra.getPool(client: client, groupTag: group)
+            }
+        case "getRules":
+            return try await commandResult { client -> Any? in
+                try CoreCommandExtra.getRules(client: client)
+            }
         case "setSystemProxyEnabled":
             let enabled = args.bool("enabled") ?? false
             try await command { try $0.setSystemProxyEnabled(enabled) }
@@ -275,6 +288,7 @@ public class SingBoxPlugin: NSObject, FlutterPlugin {
         "start", "stop", "reload", "getStatus", "getStartedAt", "getLastConfig", "setServiceOptions",
         "selectOutbound", "urlTest", "setClashMode", "closeConnection", "closeAllConnections",
         "getSystemProxyStatus", "setSystemProxyEnabled",
+        "getPool", "getRules",
         "clearLogs", "setGroupExpand", "startProbe", "stopProbe", "pingServer",
         "storageRead", "storageWrite",
     ]
@@ -330,9 +344,11 @@ public class SingBoxPlugin: NSObject, FlutterPlugin {
             controller = TunnelController(configuration: configuration, paths: paths)
             controller.onServiceRestarted = { [weak self] in
                 self?.commandStreams.forEach { $0.serviceRestarted() }
+                self?.dnsQueryStreams.forEach { $0.serviceRestarted() }
             }
             statusListener = controller.addListener { [weak self] _ in
                 self?.commandStreams.forEach { $0.serviceStateChanged() }
+                self?.dnsQueryStreams.forEach { $0.serviceStateChanged() }
             }
             self.paths = paths
             self.controller = controller

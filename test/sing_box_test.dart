@@ -373,6 +373,70 @@ Endpoint = vpn.example.com:51820
         expect(auto['mode'], 'round_robin');
         expect(auto.containsKey('balancer'), isFalse);
       });
+
+      test('the observability members need the lx core', () async {
+        await singBox.initialize();
+        final requiresLx = isA<SingBoxUnsupportedException>();
+        await expectLater(
+          SingBoxExtended.instance.getPool('auto'),
+          throwsA(requiresLx),
+        );
+        await expectLater(
+          SingBoxExtended.instance.getRules(),
+          throwsA(requiresLx),
+        );
+        expect(
+          () => SingBoxExtended.instance.watchDnsQueries(),
+          throwsA(requiresLx),
+        );
+        expect(platform.calls.where((c) => c.startsWith('getPool')), isEmpty);
+        expect(platform.calls, isNot(contains('getRules')));
+      });
+
+      test('observability reaches the platform on the lx core', () async {
+        // The group setUp initialized with the standard core.
+        await singBox.debugReset();
+        platform.coreVersion = '1.14.4-lx.25';
+        await singBox.initialize();
+        platform
+          ..poolSlots = const [
+            SingBoxPoolSlot(slot: 0, tag: 'a', delay: 10),
+            SingBoxPoolSlot(slot: 1, tag: 'b', delay: 20),
+          ]
+          ..ruleSnapshots = const [
+            SingBoxRuleSnapshot(
+              type: 'domain_suffix',
+              payload: 'example.com',
+              action: 'route',
+              isDns: false,
+            ),
+          ];
+        final pool = await SingBoxExtended.instance.getPool('auto');
+        expect(pool, hasLength(2));
+        expect(pool.last.tag, 'b');
+        expect(platform.calls, contains('getPool:auto'));
+        final rules = await SingBoxExtended.instance.getRules();
+        expect(rules.single.payload, 'example.com');
+        final queries = SingBoxExtended.instance.watchDnsQueries();
+        final firstQuery = queries.first;
+        const query = SingBoxDnsQuery(
+          domain: 'example.com',
+          queryType: 1,
+          rcode: 0,
+          ttl: 300,
+          source: '192.0.2.10',
+          failed: false,
+          error: '',
+          dnsServer: '1.1.1.1',
+          dnsServerType: 'https',
+          fanned: false,
+          survival: false,
+          process: null,
+          answers: [],
+        );
+        platform.dnsQueries.add(query);
+        expect(await firstQuery, same(query));
+      });
     });
 
     test('combines several servers into one selector', () async {

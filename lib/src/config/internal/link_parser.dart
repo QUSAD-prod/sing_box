@@ -7,6 +7,7 @@ import '../../utils/validators.dart';
 import '../outbound.dart';
 import 'core_features.dart';
 import 'json_utils.dart';
+import 'trusttunnel_link.dart';
 import 'uri_parts.dart';
 
 /// Schemes understood by [parseShareLink].
@@ -29,6 +30,7 @@ const supportedSchemes = {
   'anytls',
   'wireguard',
   'wg',
+  'tt',
 };
 
 /// Shadowsocks methods supported by the sing-box outbound.
@@ -120,6 +122,8 @@ SingBoxOutbound parseShareLink(String link, {String? tag, SingBoxCore? core}) {
       parsed = _anytls(trimmed);
     case 'wireguard' || 'wg':
       parsed = _wireguard(trimmed);
+    case 'tt':
+      parsed = _trustTunnel(trimmed);
     case 'ssr':
       throw FormatException('ShadowsocksR is not supported by sing-box', link);
     case 'vmess+ws' || 'naive+https' || 'naive+quic':
@@ -1402,4 +1406,67 @@ Map<String, dynamic> convertLegacyWireGuard(Map<String, dynamic> outbound) {
   }
   if (result['tag'] == null) result.remove('tag');
   return result;
+}
+
+/// TrustTunnel `tt://` deep link (TrustTunnel DEEP_LINK.md v2) into a
+/// `trusttunnel` outbound (sing-box-lx). One outbound per link: the first
+/// `addresses` entry is the node. The `dns_upstreams` of the official client
+/// and `anti_dpi` are not part of a sing-box outbound and are dropped;
+/// `subscription_url` links and endpoints with `client_random` rules are
+/// rejected with a clear message.
+_Parsed _trustTunnel(String link) {
+  final decoded = decodeTrustTunnelLink(link);
+  if (decoded.subscriptionUrl != null) {
+    throw FormatException(
+      'TrustTunnel subscription links are not supported: download the '
+      'subscription and parse its content instead',
+      link,
+    );
+  }
+  if (decoded.clientRandomPrefix != null ||
+      decoded.clientRandomAuthKey != null) {
+    throw FormatException(
+      'TrustTunnel client_random rules are not supported by the '
+      'sing-box-lx core',
+      link,
+    );
+  }
+  if (decoded.hostname.isEmpty ||
+      decoded.addresses.isEmpty ||
+      decoded.username.isEmpty ||
+      decoded.password.isEmpty) {
+    throw FormatException(
+      'TrustTunnel link is missing required fields '
+      '(hostname, address, username, password)',
+      link,
+    );
+  }
+  final address = splitHostPort(decoded.addresses.first);
+  final port = address.port;
+  if (address.host.isEmpty || port == null) {
+    throw FormatException(
+      'TrustTunnel link address "${decoded.addresses.first}" is not host:port',
+      link,
+    );
+  }
+  final quic = decoded.upstreamProtocol == TrustTunnelUpstreamProtocol.http3;
+  final json = <String, dynamic>{
+    'type': 'trusttunnel',
+    'server': address.host,
+    'server_port': port,
+    'username': decoded.username,
+    'password': decoded.password,
+    if (quic) 'quic': true,
+    if (!decoded.hasIpv6) 'domain_resolver': {'strategy': 'ipv4_only'},
+    'tls': {
+      'enabled': true,
+      'server_name': decoded.customSni ?? decoded.hostname,
+      if (!quic) 'utls': {'enabled': true, 'fingerprint': 'chrome'},
+      if (decoded.skipVerification) 'insecure': true,
+      if (decoded.certificate case final cert?)
+        'certificate': derChainToPem(cert),
+    },
+  };
+  final name = _nonEmpty(decoded.name);
+  return _Parsed(json, name, address.host, port);
 }

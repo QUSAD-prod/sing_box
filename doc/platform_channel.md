@@ -199,6 +199,33 @@ when libbox returns an error.
 | `setSystemProxyEnabled` | `{enabled: bool}` | `setSystemProxyEnabled(enabled)`. The handler persists the choice for later sessions (Android: `ServiceSettings.systemProxyEnabled`; iOS: app group defaults `sing_box.system_proxy_enabled`; both default `true`) and applies it: Android reloads the service so `openTun` calls (or skips) `VpnService.Builder.setHttpProxy`; iOS updates `NEProxySettings.httpEnabled/httpsEnabled` with `setTunnelNetworkSettings`. `openTun` applies the TUN `platform.http_proxy` only when the stored value is `true`; the status reports `available` when the TUN options enable the HTTP proxy (Android: and Android 10+) and `enabled` when it was applied |
 | `clearLogs` | – | `clearLogs()` |
 | `setGroupExpand` | `{groupTag: String, expand: bool}` | `setGroupExpand(groupTag, expand)` |
+| `getPool` | `{groupTag: String}` | sing-box-lx `getPool(groupTag)`; returns `[{slot: int, tag: String, delay: int}, …]` - the round-robin rotation pool of the group (empty for non-round-robin groups and unknown tags). `UNSUPPORTED` on the standard core |
+| `getRules` | – | sing-box-lx `getRules()`; returns `[{type: String, payload: String, action: String, isDNS: bool}, …]` - a snapshot of the routing rule table (route rules and DNS rules). `UNSUPPORTED` on the standard core |
+
+### sing-box-lx observability
+
+The `getPool` / `getRules` methods above and the `sing_box/dns_queries`
+channel exist only when the app links the sing-box-lx core; on the standard
+core the methods throw `UNSUPPORTED` and the channel reports
+`UNSUPPORTED` on listen (the Dart layer refuses all three earlier).
+
+`sing_box/dns_queries` is a command client subscription (`CommandDNS` +
+`dnsIncludeAnswers = true`) like the other event channels: silent while the
+service is stopped, it reconnects after a restart. Every event is one DNS
+resolution:
+
+```
+{
+  "domain": "example.com", "queryType": 1, "rcode": 0, "ttl": 300,
+  "source": "192.0.2.10", "failed": false, "error": "",
+  "dnsServer": "1.1.1.1", "dnsServerType": "https",
+  "fanned": false, "survival": false,
+  "process": { "processId": 1234, "userId": 1000, "userName": "u0_a123",
+               "processPath": "/system/bin/app_process" } | null,
+  "answers": [ { "name": "example.com", "type": 1, "rData": "93.184.216.34",
+                 "ttl": 300 } ]
+}
+```
 
 ### Latency measurements
 

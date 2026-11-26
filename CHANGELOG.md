@@ -30,6 +30,12 @@
   throws a `SingBoxUnsupportedException`.
   `SingBoxConfigBuilder.build(groupStrategy:)` writes the mode into
   generated configurations.
+- Observability of the sing-box-lx core: `SingBoxExtended.getPool(groupTag)`
+  returns the round-robin rotation pool of a group with the last measured
+  delays, `getRules()` a snapshot of the route and DNS rules of the running
+  core, and `watchDnsQueries()` every DNS resolution (server, records,
+  process, failure). All three need the lx core and throw a
+  `SingBoxUnsupportedException` on the standard core.
 - Subscriptions by URL: `addSubscription()`, `updateSubscription()`,
   `updateSubscriptions(onlyStale:)`, `editSubscription()`,
   `removeSubscription()`, `getSubscriptions()`, `watchSubscriptions()`.
