@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -24,11 +25,55 @@ class _ToolsPageState extends State<ToolsPage> {
   SingBoxSystemProxyStatus _systemProxy = SingBoxSystemProxyStatus.unavailable;
   SingBoxStunResult? _stun;
   bool _stunRunning = false;
+  StreamSubscription<SingBoxConnectionState>? _stateSub;
+  StreamSubscription<SingBoxDnsQuery>? _dnsSub;
+  final List<SingBoxDnsQuery> _dnsQueries = [];
+  List<SingBoxPoolSlot> _pool = const [];
+  List<SingBoxRuleSnapshot> _rules = const [];
 
   @override
   void initState() {
     super.initState();
     _reload();
+    _stateSub = _singBox.watchConnectionState().listen((state) {
+      if (state.status == SingBoxConnectionStatus.connected) {
+        _reloadObservability();
+      }
+    });
+    if (_singBox.core == SingBoxCore.lx) {
+      _dnsSub = SingBoxExtended.instance.watchDnsQueries().listen((query) {
+        if (!mounted) return;
+        setState(() {
+          _dnsQueries.insert(0, query);
+          if (_dnsQueries.length > 5) _dnsQueries.removeLast();
+        });
+      });
+      _reloadObservability();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stateSub?.cancel();
+    _dnsSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reloadObservability() async {
+    if (_singBox.core != SingBoxCore.lx || !_singBox.isConnected) return;
+    try {
+      final pool = await SingBoxExtended.instance.getPool(
+        SingBoxConfigBuilder.autoTag,
+      );
+      final rules = await SingBoxExtended.instance.getRules();
+      if (!mounted) return;
+      setState(() {
+        _pool = pool;
+        _rules = rules;
+      });
+    } on SingBoxException {
+      // The tunnel stopped while the queries were in flight.
+    }
   }
 
   Future<void> _reload() async {
@@ -36,6 +81,7 @@ class _ToolsPageState extends State<ToolsPage> {
     final vpn = await _singBox.hasVpnPermission();
     final notifications = await _singBox.hasNotificationPermission();
     final systemProxy = await _singBox.getSystemProxyStatus();
+    await _reloadObservability();
     if (!mounted) return;
     setState(() {
       _systemProxy = systemProxy;
@@ -335,6 +381,44 @@ class _ToolsPageState extends State<ToolsPage> {
               ),
             ),
             const _ConnectionsSection(),
+            if (_singBox.core == SingBoxCore.lx) ...[
+              const SectionHeader('sing-box-lx observability'),
+              ListTile(
+                title: Text(
+                  _pool.isEmpty
+                      ? 'Round-robin pool of "auto": empty (not round-robin)'
+                      : 'Round-robin pool: '
+                            '${_pool.map((s) => '${s.tag} (${s.delay} ms)').join(', ')}',
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _reloadObservability,
+                ),
+              ),
+              ListTile(
+                title: Text(
+                  '${_rules.length} rules '
+                  '(${_rules.where((r) => r.isDns).length} DNS)',
+                ),
+              ),
+              if (_dnsQueries.isEmpty)
+                const ListTile(title: Text('No DNS queries yet'))
+              else
+                for (final query in _dnsQueries)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      query.failed ? Icons.error_outline : Icons.dns_outlined,
+                    ),
+                    title: Text(query.domain),
+                    subtitle: Text(
+                      query.failed
+                          ? 'failed: ${query.error}'
+                          : '${query.dnsServer} · '
+                                '${query.answers.map((a) => a.rData).join(', ')}',
+                    ),
+                  ),
+            ],
           ],
           const SectionHeader('Debug'),
           ListTile(
