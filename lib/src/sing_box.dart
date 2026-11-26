@@ -373,6 +373,25 @@ class SingBox {
     SingBoxConfigOptions? options,
     bool applyRules = true,
     String? selectedTag,
+  }) {
+    return _buildForConnect(
+      input,
+      rules: rules,
+      options: options,
+      applyRules: applyRules,
+      selectedTag: selectedTag,
+    );
+  }
+
+  /// [buildConfig] plus the internal [groupStrategy] used by
+  /// `SingBoxExtended.connectToServers`.
+  Future<String> _buildForConnect(
+    String input, {
+    SingBoxRoutingRules? rules,
+    SingBoxConfigOptions? options,
+    bool applyRules = true,
+    String? selectedTag,
+    SingBoxGroupStrategy? groupStrategy,
   }) async {
     final effectiveRules = rules ?? await getRoutingRules();
     final effectiveOptions = options ?? configOptions;
@@ -383,6 +402,7 @@ class SingBox {
       applyRules: applyRules,
       selectedTag: selectedTag,
       ruleSetPaths: await _prepareRuleSets(effectiveRules, effectiveOptions),
+      groupStrategy: groupStrategy,
     );
   }
 
@@ -432,6 +452,7 @@ class SingBox {
     required bool applyRules,
     String? selectedTag,
     Map<String, String>? ruleSetPaths,
+    SingBoxGroupStrategy? groupStrategy,
   }) {
     final trimmed = input.trim();
     if (trimmed.isEmpty) {
@@ -471,6 +492,7 @@ class SingBox {
             rules: rules,
             selectedTag: selectedTag,
             ruleSetPaths: ruleSetPaths,
+            groupStrategy: groupStrategy ?? SingBoxGroupStrategy.urlTest,
           ),
         );
       }
@@ -496,6 +518,7 @@ class SingBox {
             rules: rules,
             selectedTag: selectedTag,
             ruleSetPaths: ruleSetPaths,
+            groupStrategy: groupStrategy ?? SingBoxGroupStrategy.urlTest,
           ),
         );
       }
@@ -516,6 +539,7 @@ class SingBox {
           rules: rules,
           selectedTag: selectedTag,
           ruleSetPaths: ruleSetPaths,
+          groupStrategy: groupStrategy ?? SingBoxGroupStrategy.urlTest,
         ),
       );
     } on SingBoxException {
@@ -654,16 +678,18 @@ class SingBox {
     String? selectedTag,
     required bool waitUntilConnected,
     required Duration timeout,
+    SingBoxGroupStrategy? groupStrategy,
     Future<void> Function()? onRequested,
   }) async {
     _ensureInitialized();
     final generation = _supersede();
-    final finalConfig = await buildConfig(
+    final finalConfig = await _buildForConnect(
       config,
       rules: rules,
       options: options,
       applyRules: applyRules,
       selectedTag: selectedTag,
+      groupStrategy: groupStrategy,
     );
     await _startTunnel(
       finalConfig,
@@ -734,6 +760,23 @@ class SingBox {
     bool requestPermission = true,
     bool waitUntilConnected = true,
     Duration timeout = defaultConnectTimeout,
+  }) => _connectToServers(
+    servers,
+    selectedId: selectedId,
+    requestPermission: requestPermission,
+    waitUntilConnected: waitUntilConnected,
+    timeout: timeout,
+  );
+
+  /// [connectToServers] with the automatic group strategy of
+  /// `SingBoxExtended.connectToServers`.
+  Future<void> _connectToServers(
+    List<SingBoxServerConfig> servers, {
+    String? selectedId,
+    required bool requestPermission,
+    required bool waitUntilConnected,
+    required Duration timeout,
+    SingBoxGroupStrategy? groupStrategy,
   }) async {
     final outbounds = <Map<String, dynamic>>[];
     final usedTags = <String>{};
@@ -770,6 +813,7 @@ class SingBox {
       requestPermission: requestPermission,
       waitUntilConnected: waitUntilConnected,
       timeout: timeout,
+      groupStrategy: groupStrategy,
       onRequested: selectedId == null ? null : () => _setActiveId(selectedId),
     );
   }

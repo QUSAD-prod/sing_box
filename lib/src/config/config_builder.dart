@@ -9,6 +9,19 @@ import 'routing_rule.dart';
 import 'routing_rules.dart';
 import 'rule_sets.dart';
 
+/// How the automatic [SingBoxConfigBuilder.autoTag] group of a
+/// multi-outbound configuration picks the outbound.
+enum SingBoxGroupStrategy {
+  /// Measure the latency of every outbound and use the fastest one
+  /// (`urltest`, the default).
+  urlTest,
+
+  /// Load balance the connections over a rotating pool of outbounds
+  /// (`urltest` group with `mode: round_robin`). Requires the sing-box-lx
+  /// core; the standard core rejects the generated configuration at start.
+  roundRobin,
+}
+
 /// Builds complete sing-box 1.14 configurations for the VPN.
 ///
 /// [build] wraps one or more outbounds (for example parsed from share links
@@ -98,6 +111,12 @@ class SingBoxConfigBuilder {
   /// `null` (the default) remote rule-sets are referenced and sing-box
   /// downloads them itself.
   ///
+  /// [groupStrategy] decides how the automatic [autoTag] group works when
+  /// several outbounds are combined:
+  /// [SingBoxGroupStrategy.roundRobin] writes `mode: round_robin` into the
+  /// group (load balancing over a rotating pool) and needs the sing-box-lx
+  /// core; the standard core rejects the generated configuration.
+  ///
   /// Throws an [ArgumentError] when [outbounds] is empty or an entry has no
   /// `type`.
   Map<String, dynamic> build(
@@ -105,6 +124,7 @@ class SingBoxConfigBuilder {
     SingBoxRoutingRules rules = const SingBoxRoutingRules(),
     String? selectedTag,
     Map<String, String>? ruleSetPaths,
+    SingBoxGroupStrategy groupStrategy = SingBoxGroupStrategy.urlTest,
   }) {
     if (outbounds.isEmpty) {
       throw ArgumentError.value(outbounds, 'outbounds', 'No outbounds given');
@@ -177,6 +197,8 @@ class SingBoxConfigBuilder {
             'url': options.urlTestUrl,
             'interval': formatDuration(options.urlTestInterval),
             'tolerance': options.urlTestTolerance,
+            if (groupStrategy == SingBoxGroupStrategy.roundRobin)
+              'mode': 'round_robin',
             'interrupt_exist_connections': options.interruptExistConnections,
           },
         ...proxies,

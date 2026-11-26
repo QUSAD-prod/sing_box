@@ -23,6 +23,13 @@
 - WireGuard / AmneziaWG `.conf` files (wg-quick, awg-quick, the Amnezia
   export): `SingBoxShareLink.parseWireGuardConfig()`, `isWireGuardConfig()`,
   and as subscription content. Plain WireGuard files work on both cores.
+- Round-robin balancing of the automatic group:
+  `SingBoxExtended.connectToServers(strategy: SingBoxGroupStrategy.roundRobin)`
+  balances the connections over a rotating pool of profiles (`urltest`
+  `mode: round_robin`); needs the sing-box-lx core, on the standard core it
+  throws a `SingBoxUnsupportedException`.
+  `SingBoxConfigBuilder.build(groupStrategy:)` writes the mode into
+  generated configurations.
 - Subscriptions by URL: `addSubscription()`, `updateSubscription()`,
   `updateSubscriptions(onlyStale:)`, `editSubscription()`,
   `removeSubscription()`, `getSubscriptions()`, `watchSubscriptions()`.

@@ -327,6 +327,52 @@ Endpoint = vpn.example.com:51820
           throwsA(isA<SingBoxConfigException>()),
         );
       });
+
+      test('roundRobin needs the lx core', () async {
+        await singBox.initialize();
+        final a = SingBoxServerConfig.fromOutbound(
+          Map<String, dynamic>.from(_ssOutbound),
+          id: 'a',
+          name: 'Server A',
+        );
+        final b = a.copyWith(id: 'b', name: 'Server B');
+        await expectLater(
+          SingBoxExtended.instance.connectToServers([
+            a,
+            b,
+          ], strategy: SingBoxGroupStrategy.roundRobin),
+          throwsA(
+            isA<SingBoxUnsupportedException>().having(
+              (e) => e.message,
+              'message',
+              contains('requires the sing-box-lx core'),
+            ),
+          ),
+        );
+        expect(platform.started, isEmpty);
+      });
+
+      test('roundRobin writes the lx group on the lx core', () async {
+        // The group setUp initialized with the standard core.
+        await singBox.debugReset();
+        platform.coreVersion = '1.14.4-lx.25';
+        await singBox.initialize();
+        final a = SingBoxServerConfig.fromOutbound(
+          Map<String, dynamic>.from(_ssOutbound),
+          id: 'a',
+          name: 'Server A',
+        );
+        final b = a.copyWith(id: 'b', name: 'Server B');
+        await SingBoxExtended.instance.connectToServers([
+          a,
+          b,
+        ], strategy: SingBoxGroupStrategy.roundRobin);
+        final auto = _outboundsOf(
+          platform.started.single,
+        ).firstWhere((o) => o['tag'] == SingBoxConfigBuilder.autoTag);
+        expect(auto['mode'], 'round_robin');
+        expect(auto.containsKey('balancer'), isFalse);
+      });
     });
 
     test('combines several servers into one selector', () async {

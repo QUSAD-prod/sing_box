@@ -10,7 +10,7 @@
 ///   objects and [SingBoxRuleSets] knows the remote geoip/geosite rule-sets.
 library;
 
-export 'config_builder.dart' show SingBoxConfigBuilder;
+export 'config_builder.dart' show SingBoxConfigBuilder, SingBoxGroupStrategy;
 export 'config_options.dart'
     show
         SingBoxConfigLogLevel,

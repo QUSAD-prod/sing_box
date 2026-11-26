@@ -844,6 +844,12 @@ such stored servers out. XHTTP (all modes, with REALITY), VLESS encryption
 (ML-KEM-768) and AmneziaWG 2 / 3 links and `.conf` files are tested end to
 end through the Android VPN against Xray-core 26.9.9 and sing-box-lx servers.
 
+`SingBoxExtended.connectToServers(strategy:)` chooses how the automatic
+group works: `SingBoxGroupStrategy.urlTest` (the default) picks the fastest
+profile, `roundRobin` balances the connections over a rotating pool of
+profiles (needs the lx core; `SingBoxConfigBuilder.build(groupStrategy:)`
+writes `mode: round_robin` into generated configurations).
+
 Status: the lx libbox is published (`libbox-v1.14.4-lx.25`); to build it
 yourself run `scripts/build_libbox.sh android apple --core lx --install`. The plugin's
 whole Android end-to-end suite passes on both cores; on iOS the simulator

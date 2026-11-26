@@ -505,4 +505,38 @@ proxies:
     final outbound = SingBoxShareLink.parse(xhttpLink, core: SingBoxCore.lx);
     await expectSingBoxRejects(configOf([outbound]));
   });
+
+  group('round-robin groups', () {
+    test('build() writes the lx urltest mode', () async {
+      final xhttp =
+          SingBoxShareLink.parse(xhttpLink, core: SingBoxCore.lx).json;
+      final trojan =
+          SingBoxShareLink.parse(
+            'trojan://secret@198.51.100.4:443#Trojan',
+          ).json;
+      final config = const SingBoxConfigBuilder().build([
+        xhttp,
+        trojan,
+      ], groupStrategy: SingBoxGroupStrategy.roundRobin);
+      final auto = (config['outbounds'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((o) => o['tag'] == SingBoxConfigBuilder.autoTag);
+      expect(auto['type'], 'urltest');
+      expect(auto['mode'], 'round_robin');
+      await expectSingBoxLxAccepts(config);
+      await expectSingBoxRejects(config);
+    });
+
+    test('urlTest is the default and writes no mode', () {
+      final config = const SingBoxConfigBuilder().build([
+        SingBoxShareLink.parse('trojan://secret@198.51.100.4:443#A').json,
+        SingBoxShareLink.parse('trojan://secret@198.51.100.5:443#B').json,
+      ]);
+      final auto = (config['outbounds'] as List)
+          .cast<Map<String, dynamic>>()
+          .singleWhere((o) => o['tag'] == SingBoxConfigBuilder.autoTag);
+      expect(auto['type'], 'urltest');
+      expect(auto.containsKey('mode'), isFalse);
+    });
+  });
 }
