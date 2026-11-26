@@ -757,6 +757,7 @@ in-memory implementation.
 | `tuic://` | v5 |
 | `anytls://` | AnyTLS |
 | `wireguard://`, `wg://` | WireGuard endpoint. lx core: AmneziaWG `jc`, `jmin`, `jmax`, `s1`-`s4`, `h1`-`h4`, `i1`-`i5`, AWG 3 fields |
+| `tt://` | TrustTunnel deep link (DEEP_LINK.md v2), needs the lx core: the first address is the node, `custom_sni`/hostname → `tls.server_name`, the DER chain becomes PEM, HTTP/3 → `quic`; `anti_dpi` and `dns_upstreams` are dropped, `subscription_url` and `client_random` links fail with a clear message |
 | `socks://`, `socks5://`, `socks5h://`, `socks4://`, `http://`, `https://` | Plain proxies |
 
 `ssr://` (ShadowsocksR) and mKCP are not supported by sing-box; such links

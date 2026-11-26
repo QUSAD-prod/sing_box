@@ -20,6 +20,12 @@
   `initialize()`); on the standard core such links fail with "… requires
   the sing-box-lx core", subscriptions skip them, `connect()` rejects such
   outbounds and `connectToServers()` skips such servers.
+- TrustTunnel `tt://` deep links (TrustTunnel DEEP_LINK.md v2): the first
+  address becomes the node, `custom_sni`/hostname the `tls.server_name`, the
+  DER certificate chain is converted to PEM, HTTP/3 links set `quic`. The
+  `anti_dpi` and `dns_upstreams` fields are dropped (not part of a sing-box
+  outbound); `subscription_url` links and endpoints with `client_random`
+  rules fail with a clear message. Needs the sing-box-lx core.
 - WireGuard / AmneziaWG `.conf` files (wg-quick, awg-quick, the Amnezia
   export): `SingBoxShareLink.parseWireGuardConfig()`, `isWireGuardConfig()`,
   and as subscription content. Plain WireGuard files work on both cores.
