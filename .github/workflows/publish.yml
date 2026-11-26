@@ -53,6 +53,32 @@ jobs:
           go build -trimpath -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api \
             -o ~/.cache/sing-box-cli/sing-box ./cmd/sing-box
       - run: echo "SING_BOX_BIN=$HOME/.cache/sing-box-cli/sing-box" >> "$GITHUB_ENV"
+      # The sing-box-lx CLI: the lx config tests (round-robin groups, XHTTP,
+      # AmneziaWG, …) are part of the release gate too.
+      - uses: actions/cache@v6
+        id: sing-box-lx-cli
+        with:
+          path: ~/.cache/sing-box-lx-cli
+          key: sing-box-lx-cli-${{ hashFiles('LIBBOX_LX_VERSION') }}
+      - uses: actions/setup-go@v7
+        if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
+        with:
+          go-version: '1.25'
+          cache: false
+      - name: Build the sing-box-lx CLI
+        if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
+        run: |
+          version="$(tr -d '[:space:]' < LIBBOX_LX_VERSION)"
+          mkdir -p ~/.cache/sing-box-lx-cli
+          git clone --quiet --depth 1 --branch "v$version" https://github.com/Leadaxe/sing-box-lx.git "$RUNNER_TEMP/sing-box-lx"
+          cd "$RUNNER_TEMP/sing-box-lx"
+          git submodule update --init --quiet \
+            submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls
+          go build -trimpath \
+            -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_xhttp,with_awg,with_lx_command,with_lx_chain,with_lx_idle_suspend,with_trusttunnel \
+            -ldflags=-checklinkname=0 \
+            -o ~/.cache/sing-box-lx-cli/sing-box-lx ./cmd/sing-box
+      - run: echo "SING_BOX_LX_BIN=$HOME/.cache/sing-box-lx-cli/sing-box-lx" >> "$GITHUB_ENV"
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
       - run: flutter analyze
