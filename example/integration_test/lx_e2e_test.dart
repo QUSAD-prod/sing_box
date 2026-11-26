@@ -4,6 +4,7 @@
 // and keep `integration_test/server/grant_vpn_consent.sh` running:
 //
 //   SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart --dart-define=E2E_HOST=10.0.2.2
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -83,5 +84,37 @@ void main() {
     for (final server in servers) {
       await singBox.removeServerConfig(server.id);
     }
+  });
+
+  testWidgets('the observability queries work on the lx core', (tester) async {
+    await singBox.connect(lxServerLinks(host).values.first);
+    expect(singBox.isConnected, isTrue);
+    final rules = await SingBoxExtended.instance.getRules();
+    expect(rules, isNotEmpty);
+    expect(rules.any((r) => r.isDns), isTrue, reason: 'no DNS rules?');
+    expect(rules.any((r) => !r.isDns), isTrue, reason: 'no route rules?');
+    final pool = await SingBoxExtended.instance.getPool(
+      SingBoxConfigBuilder.autoTag,
+    );
+    // A single outbound has no urltest group: an empty pool, not an error.
+    expect(pool, isEmpty);
+    await singBox.disconnect();
+    await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
+  });
+
+  testWidgets('the DNS query stream emits while connected', (tester) async {
+    final firstQuery = SingBoxExtended.instance
+        .watchDnsQueries()
+        .first
+        .timeout(const Duration(seconds: 20));
+    await singBox.connect(lxServerLinks(host).values.first);
+    expect(singBox.isConnected, isTrue);
+    // The lookup goes through the tunnel's hijacked DNS and is recorded by
+    // the core (the probe URL itself is an IP literal - no DNS there).
+    await InternetAddress.lookup('example.com');
+    final query = await firstQuery;
+    expect(query.domain, isNotEmpty);
+    await singBox.disconnect();
+    await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
   });
 }
