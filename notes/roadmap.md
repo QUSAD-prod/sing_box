@@ -167,10 +167,21 @@ pcm, "ClientHandler does not conform"). Simulator: smoke 5/5 SPM+pods both cores
 lx probe core OK; app footprint ~105 MB both cores. release_libbox.sh --core lx, verify script checks both (ci.yml
 gate `standard` only, publish.yml both -> lx release must be published before 1.1.0!).
 PUBLISHED 2026-10-30 (user asked): GitHub release libbox-v1.14.4-lx.25 (target main), verify script OK for both cores,
-Gradle download of the lx AAR from it OK. TODO: CI lx job, real iPhone NE memory
-with lx, link parsers for lx formats (vless type=xhttp,
-encryption, AWG, masque, trusttunnel) + "requires the sing-box-lx core" on standard, round-robin strategy,
-observability (lx_command: GetPool/GetRules/DNS queries...). e2e for xhttp needs an Xray server (ask before download).
+Gradle download of the lx AAR from it OK.
+DONE 2026-11-26 (unpushed commits on top of 90f0217): round-robin (`SingBoxGroupStrategy.roundRobin`,
+`SingBoxExtended.connectToServers(strategy:)`, `SingBoxConfigBuilder.build(groupStrategy:)`, 6e899cd);
+CI lx job (ci.yml dart job builds the lx CLI + SING_BOX_LX_BIN, android/ios core matrices, libbox job verifies
+both cores, publish.yml builds the lx CLI too, 6196f69); lx observability
+(`SingBoxExtended.getPool/getRules/watchDnsQueries`, `SingBoxPoolSlot`/`SingBoxRuleSnapshot`/`SingBoxDnsQuery`,
+channel `getPool`/`getRules` + `sing_box/dns_queries`, Android `CommandDNS` session + `dnsIncludeAnswers`,
+per-core `CoreCommandClientHandler(onDnsQuery)` + `DnsQuerySession` + `CoreDnsStream` + `CoreCommandExtra`,
+iOS `Core/lx` `DnsQueryStreamHandler` + `CoreCommandExtra`, standard stubs); TrustTunnel `tt://` links
+(DEEP_LINK.md v2: TLV + base64url, first address = node, custom_sni/hostname -> tls.server_name, DER chain ->
+PEM, http3 -> quic, has_ipv6=false -> domain_resolver ipv4_only; anti_dpi/dns_upstreams dropped,
+subscription_url/client_random fail with a clear message; fbfd864 + docs a8fecbb). MASQUE has no link format:
+JSON outbounds only. Local 2026-11-26: 387 unit tests pass with BOTH CLIs (standard + lx), example APK builds on
+both cores, Xray 26.11.9 + sing-box-lx CLIs fetched for e2e. REMAINING R8: real iPhone NE memory with lx (paid
+team), Android e2e re-run with the new code (Xray/AWG servers), iOS simulator re-check.
 sing-box-lx (github.com/Leadaxe/sing-box-lx): thin fork, client extras each behind a build tag: XHTTP transport,
 AmneziaWG 3.x, MASQUE, TrustTunnel, SSL VPN, observability (CommandClient), round-robin balancing; rebased on
 upstream tags. VERIFY first: license (GPL?), tag scheme, build tag names, outbound JSON for each feature, libbox

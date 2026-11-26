@@ -36,10 +36,12 @@ Per-task plans: [[roadmap]]. Environment/toolchain: [[libbox-build-environment]]
   starts in another worktree: that worktree may hold `release-1.1.0` checked out elsewhere - check `git worktree
   list`; free it with `git -C <other> switch --detach` (only if clean), then `git switch release-1.1.0` and copy the
   two libbox files. A session hook forbids Edit/Write in another session's worktree - so always move the branch.
-- **Pushed by the user 2026-10-29 23:47: `release-1.1.0` = `42fb96b`** (then pushed by the user 2026-10-30 01:13: `4b990bc` = e224910 R8 Android + 4b990bc R8 iOS) (710ea75 Android watchClashMode fix, 42fb96b R7 e2e tests on top of 4ba144d).
-- **Pushed 2026-10-29 (at the user's request, from a cloud session): `release-1.1.0` = `4ba144d` (R7), nothing
-  unpushed.** PR #3 "Release 1.1.0" (release-1.1.0 → main) is open; CI runs on its pull_request events (push to
+- **Pushed by the user 2026-10-30: `release-1.1.0` = `4b990bc`** (e224910 R8 Android + 4b990bc R8 iOS; 42fb96b R7 e2e).
+  PR #3 "Release 1.1.0" (release-1.1.0 → main) is open; CI runs on its pull_request events (push to
   release-1.1.0 alone does not trigger CI; workflow_dispatch does).
+- **2026-11-26 session (local Mac, good network): 5 unpushed commits on top of 4b990bc**: 7827591 (R8 share
+  links), 90f0217 (lx e2e), 6e899cd (round-robin), 6196f69 (CI lx), fbfd864 (observability + tt://, amended),
+  a8fecbb (docs). Details in [[roadmap]] R8. The user pushes.
 - **CI run 40946347417 (PR #3, on 4ba144d): all 8 jobs green** - Analyze & test (341 tests incl. `sing-box check`),
   libbox release, example Android, example iOS spm + cocoapods, Minimum Flutter 3.29.3 android / ios-spm /
   ios-cocoapods (the last two also run `dart run sing_box:setup_ios` and build with the extension). This is the first
@@ -168,9 +170,11 @@ Per-task plans: [[roadmap]]. Environment/toolchain: [[libbox-build-environment]]
 - Still unchecked: `apply()` with `ipVersion` ≠ dual on a config without `dns`.
 
 ## 5. Next (priority queue)
-1. R7 DONE. **R8 IN PROGRESS** (Android e224910 + iOS 4b990bc done, pushed; details + TODO in [[roadmap]] R8). Then: **R8 lx core** (API design D1 = option A `SingBoxExtended extends SingBox`, details in [[roadmap]] R8)
-   → R13 protocol matrix → R15 deps → R9 README/pub.dev (user's README order: protocol table first, platforms,
-   features, install/docs, "Buy Me a Coffee" last - ask the link) → R10-R12.
+1. R8 nearly DONE (2026-11-26): round-robin, CI lx, observability (getPool/getRules/DNS stream), tt:// links all
+   implemented and unit-tested (387 tests with both CLIs). REMAINING: re-run the Android e2e + lx e2e with the new
+   code (Xray 26.11.9 fetched), iOS simulator smoke on both cores, real iPhone NE memory with lx (paid team).
+   Then: R13 protocol matrix → R15 deps → R9 README/pub.dev (user's README order: protocol table first,
+   platforms, features, install/docs, "Buy Me a Coffee" last - ask the link) → R10-R12.
 2. **Release 1.1.0** whenever the user says: PR release-1.1.0 → main (squash merge), `doc/releasing.md`.
 3. Remaining R14 gaps: AppChangeReceiver (per-app lists ignore newly installed apps), custom on-demand rules
    (SSID/interface), extension locale, PLCrashReporter (needs a new dependency - ask).
