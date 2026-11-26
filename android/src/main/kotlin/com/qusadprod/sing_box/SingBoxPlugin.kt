@@ -25,6 +25,7 @@ import com.qusadprod.sing_box.core.SingBoxError
 import com.qusadprod.sing_box.core.libboxMessage
 import com.qusadprod.sing_box.plugin.ClashModeStreamHandler
 import com.qusadprod.sing_box.plugin.ConnectionsStreamHandler
+import com.qusadprod.sing_box.plugin.CoreCommandExtra
 import com.qusadprod.sing_box.plugin.GroupsStreamHandler
 import com.qusadprod.sing_box.plugin.LogsStreamHandler
 import com.qusadprod.sing_box.plugin.NetworkQualityStreamHandler
@@ -33,6 +34,7 @@ import com.qusadprod.sing_box.plugin.OutboundsStreamHandler
 import com.qusadprod.sing_box.plugin.StatsStreamHandler
 import com.qusadprod.sing_box.plugin.StatusStreamHandler
 import com.qusadprod.sing_box.plugin.StunStreamHandler
+import com.qusadprod.sing_box.plugin.createDnsQueryStreamHandler
 import com.qusadprod.sing_box.service.NativePing
 import com.qusadprod.sing_box.service.ProbeCore
 import com.qusadprod.sing_box.service.ServiceNotification
