@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -83,6 +84,41 @@ void main() {
     await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
     for (final server in servers) {
       await singBox.removeServerConfig(server.id);
+    }
+  });
+
+  testWidgets('round-robin rotates the pool of several servers', (tester) async {
+    final links = lxServerLinks(host)
+        .values
+        .where((l) => l.contains('://'))
+        .toList();
+    final servers = await singBox.importServerConfigs(links.join('\n'));
+    try {
+      await SingBoxExtended.instance.connectToServers(
+        servers,
+        strategy: SingBoxGroupStrategy.roundRobin,
+      );
+      expect(singBox.isConnected, isTrue);
+      final pool = await SingBoxExtended.instance.getPool(
+        SingBoxConfigBuilder.autoTag,
+      );
+      final names = servers.map((s) => s.name).toSet();
+      expect(pool, isNotEmpty);
+      expect(pool, hasLength(min(3, servers.length)));
+      for (final slot in pool) {
+        expect(names, contains(slot.tag), reason: '$slot');
+        expect(slot.delay, greaterThanOrEqualTo(0));
+      }
+      // A few fetches through the rotating pool still reach the probe page.
+      for (var i = 0; i < 3; i++) {
+        expect(await fetchProbe(), 'sing-box-e2e-ok');
+      }
+    } finally {
+      await singBox.disconnect();
+      await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
+      for (final server in servers) {
+        await singBox.removeServerConfig(server.id);
+      }
     }
   });
 
