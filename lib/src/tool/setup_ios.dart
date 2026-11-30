@@ -482,12 +482,27 @@ void mergeEntitlements(File file, String appGroup) {
       '<key>${RegExp.escape(key)}</key>\\s*<array>([\\s\\S]*?)</array>',
     ).firstMatch(text);
     if (keyMatch == null) {
-      final close = text.lastIndexOf('</dict>');
-      text = text.replaceRange(
-        close,
-        close,
-        '\t<key>$key</key>\n\t<array>\n\t\t<string>$value</string>\n\t</array>\n',
-      );
+      // Xcode writes an empty array as `<array/>` (or `<array />`); expand
+      // that form instead of inserting a duplicate key.
+      final empty = RegExp(
+        '<key>${RegExp.escape(key)}</key>\\s*(<array\\s*/>)',
+      ).firstMatch(text);
+      if (empty != null) {
+        final tag = empty.group(1)!;
+        final at = empty.group(0)!.indexOf(tag);
+        text = text.replaceRange(
+          empty.start + at,
+          empty.start + at + tag.length,
+          '<array>\n\t\t<string>$value</string>\n\t</array>',
+        );
+      } else {
+        final close = text.lastIndexOf('</dict>');
+        text = text.replaceRange(
+          close,
+          close,
+          '\t<key>$key</key>\n\t<array>\n\t\t<string>$value</string>\n\t</array>\n',
+        );
+      }
     } else if (!keyMatch.group(1)!.contains('<string>$value</string>')) {
       final at = keyMatch.end - '</array>'.length;
       text = text.replaceRange(at, at, '\t<string>$value</string>\n\t');

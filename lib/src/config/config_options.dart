@@ -121,11 +121,10 @@ enum SingBoxDnsStrategy {
 
 /// Options of the TUN inbound created by `SingBoxConfigBuilder`.
 ///
-/// The defaults match the official sing-box graphical clients and work on
-/// Android and iOS without changes:
+/// The defaults work on Android and iOS without changes:
 ///
 /// ```dart
-/// const tun = SingBoxTunOptions(mtu: 1500, stack: SingBoxTunStack.gvisor);
+/// const tun = SingBoxTunOptions(); // mtu 9000, stack mixed, auto route
 /// ```
 /// {@category Config toolkit}
 class SingBoxTunOptions {

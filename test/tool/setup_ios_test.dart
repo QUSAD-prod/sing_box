@@ -189,6 +189,31 @@ void main() {
     expect(text, contains('packet-tunnel-provider'));
   });
 
+  test('mergeEntitlements expands the self-closing <array/> form', () async {
+    final file = File('${ios.path}/empty.entitlements');
+    await file.writeAsString('''
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array/>
+	<key>com.apple.developer.networking.networkextension</key>
+	<array />
+</dict>
+</plist>
+''');
+    mergeEntitlements(file, 'group.mine');
+    final text = file.readAsStringSync();
+    expect(text, isNot(contains('<array/>')));
+    expect(text, isNot(contains('<array />')));
+    expect(text, contains('group.mine'));
+    expect(text, contains('packet-tunnel-provider'));
+    expect(
+      '<key>com.apple.security.application-groups</key>'.allMatches(text),
+      hasLength(1),
+    );
+  });
+
   test('PbxProject parses quoted strings and comments', () {
     final pbx = PbxProject('''
 // !\$*UTF8*\$!

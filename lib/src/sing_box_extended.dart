@@ -58,10 +58,10 @@ class SingBoxExtended extends SingBox {
   /// running tunnel and the sing-box-lx core.
   /// {@category Diagnostics}
   Future<List<SingBoxPoolSlot>> getPool(String groupTag) async {
+    _ensureInitialized();
     if (core != SingBoxCore.lx) {
       throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
     }
-    _ensureInitialized();
     return _platform.getPool(groupTag);
   }
 
@@ -70,10 +70,10 @@ class SingBoxExtended extends SingBox {
   /// running tunnel and the sing-box-lx core.
   /// {@category Diagnostics}
   Future<List<SingBoxRuleSnapshot>> getRules() async {
+    _ensureInitialized();
     if (core != SingBoxCore.lx) {
       throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
     }
-    _ensureInitialized();
     return _platform.getRules();
   }
 
@@ -82,10 +82,10 @@ class SingBoxExtended extends SingBox {
   /// restarts.
   /// {@category Diagnostics}
   Stream<SingBoxDnsQuery> watchDnsQueries() {
+    _ensureInitialized();
     if (core != SingBoxCore.lx) {
       throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
     }
-    _ensureInitialized();
     return _platform.watchDnsQueries();
   }
 }

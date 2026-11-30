@@ -127,15 +127,17 @@ class RuleSetManager {
     return updated == null || now.difference(updated) > maxAge;
   }
 
-  /// Downloads [tag] from [url] or its mirrors; one download per tag at a
-  /// time.
+  /// Downloads [tag] from [url] or its mirrors; one download per tag **and
+  /// url** at a time (a changed url while the old one is in flight must not
+  /// return the old download).
   Future<SingBoxRuleSetStatus> _download(String tag, String url) {
-    final running = _inflight[tag];
+    final key = '$tag|$url';
+    final running = _inflight[key];
     if (running != null) return running;
     // A block body: returning the removed future from the callback would
     // make the future wait for itself.
-    return _inflight[tag] = _downloadNow(tag, url).whenComplete(() {
-      _inflight.remove(tag);
+    return _inflight[key] = _downloadNow(tag, url).whenComplete(() {
+      _inflight.remove(key);
     });
   }
 

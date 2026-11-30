@@ -65,6 +65,15 @@ class SubscriptionResponse {
 
 /// Reads [SubscriptionHeaders]; [header] returns the value of a header by
 /// its lower-case name.
+/// Provider values beyond these caps are treated as absent: a bogus header
+/// must never crash the update pipeline with a date outside the platform
+/// range.
+const _maxExpireSeconds = 4102444800; // 2100-01-01
+const _maxUpdateIntervalHours = 24 * 30;
+
+/// Reads the provider metadata of a subscription response
+/// (`subscription-userinfo`, `profile-title`, `profile-update-interval`,
+/// `profile-web-page-url`, `support-url`, `announce`).
 SubscriptionHeaders parseSubscriptionHeaders(
   String? Function(String name) header,
 ) {
@@ -72,6 +81,7 @@ SubscriptionHeaders parseSubscriptionHeaders(
   final interval = int.tryParse(
     header('profile-update-interval')?.trim() ?? '',
   );
+  final expire = info['expire'] ?? 0;
   return SubscriptionHeaders(
     name:
         _text(header('profile-title')) ??
@@ -80,11 +90,13 @@ SubscriptionHeaders parseSubscriptionHeaders(
     download: info['download'],
     total: info['total'],
     expire:
-        (info['expire'] ?? 0) > 0
-            ? DateTime.fromMillisecondsSinceEpoch(info['expire']! * 1000)
+        expire > 0 && expire < _maxExpireSeconds
+            ? DateTime.fromMillisecondsSinceEpoch(expire * 1000)
             : null,
     updateInterval:
-        interval != null && interval > 0 ? Duration(hours: interval) : null,
+        interval != null && interval > 0 && interval <= _maxUpdateIntervalHours
+            ? Duration(hours: interval)
+            : null,
     webPageUrl: _nonEmpty(header('profile-web-page-url')),
     supportUrl: _nonEmpty(header('support-url')),
     announce: _text(header('announce')),

@@ -40,7 +40,7 @@ class SingBoxNativePingResult {
   factory SingBoxNativePingResult.fromMap(Map<dynamic, dynamic> map) =>
       SingBoxNativePingResult(
         success: map['success'] == true,
-        ping: (map['ping'] as num?)?.toInt() ?? 0,
+        ping: map['ping'] is num ? (map['ping'] as num).toInt() : 0,
         address: map['address'] as String?,
         error: map['error'] as String?,
       );

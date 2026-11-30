@@ -34,6 +34,7 @@ class SingBoxConnection {
   factory SingBoxConnection.fromMap(Map<dynamic, dynamic> map) {
     int readInt(String key) => (map[key] as num?)?.toInt() ?? 0;
     String readString(String key) => map[key] as String? ?? '';
+    final createdAt = readInt('createdAt');
     final closedAt = readInt('closedAt');
     final process = map['processName'] as String?;
     return SingBoxConnection(
@@ -48,7 +49,10 @@ class SingBoxConnection {
       protocol: readString('protocol'),
       user: readString('user'),
       fromOutbound: readString('fromOutbound'),
-      createdAt: DateTime.fromMillisecondsSinceEpoch(readInt('createdAt')),
+      createdAt:
+          createdAt > 0
+              ? DateTime.fromMillisecondsSinceEpoch(createdAt)
+              : DateTime.now(),
       closedAt:
           closedAt > 0 ? DateTime.fromMillisecondsSinceEpoch(closedAt) : null,
       uploadSpeed: readInt('uplink'),
