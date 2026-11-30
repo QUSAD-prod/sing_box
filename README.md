@@ -665,3 +665,7 @@ the SagerNet project; this plugin is not affiliated with it.
 
 Found a bug or need a feature? Open an issue at
 https://github.com/QUSAD-prod/sing_box/issues.
+
+If `sing_box` saves you time, support the development:
+
+[![Boosty](https://img.shields.io/badge/Boosty-qusad.prod-%23F15F2C)](https://boosty.to/qusad.prod)
