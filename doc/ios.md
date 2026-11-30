@@ -127,7 +127,7 @@ await SingBox.instance.initialize(const SingBoxOptions(
 | `excludeDeviceCommunication` | Communication with paired devices bypasses the tunnel with the kill switch (iOS 17.4+) |
 | `excludeDefaultRoute` | Hides the VPN icon (`0.0.0.0/31`, `::/127` excluded), as "Hide VPN Icon" in sing-box-for-apple |
 | `noDefaultRoute` | Routes the address space in ranges instead of a default route (sing-box-for-apple's "No Default Route", helps HomeKit) |
-| `excludeApnsRoute` | Push notifications bypass the tunnel on every iOS version (`17.0.0.0/8` excluded, `push.apple.com` bypasses the system proxy) |
+| `excludeAPNsRoute` | Push notifications bypass the tunnel on every iOS version (`17.0.0.0/8` excluded, `push.apple.com` bypasses the system proxy) |
 
 The last three are applied by the extension when the tunnel starts or
 reloads. Native crash reports (PLCrashReporter in sing-box-for-apple) are not

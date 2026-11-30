@@ -76,6 +76,9 @@ Returns a map:
 | `singBoxVersion` | String | `Libbox.version()` |
 | `status` | String | Current status (see *Status values*) |
 | `workingDirectory` | String | Absolute libbox working path |
+| `appGroup` | String | The iOS app group in use |
+| `appGroupAvailable` | Bool | Whether the app group container is accessible |
+| `tunnelBundleIdentifier` | String | The iOS Packet Tunnel bundle id |
 
 ### Information
 
