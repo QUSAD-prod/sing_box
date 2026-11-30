@@ -1,22 +1,28 @@
 dartdoc:
   categories:
-    "Connect":
+    "Connection":
       markdown: doc/topics/connect.md
     "Servers & subscriptions":
       markdown: doc/topics/servers-subscriptions.md
     "Routing":
       markdown: doc/topics/routing.md
-    "Ping & tests":
+    "Diagnostics":
       markdown: doc/topics/ping-tests.md
     "Settings":
       markdown: doc/topics/settings.md
+    "Config toolkit":
+      markdown: doc/topics/config-toolkit.md
+    "Models":
+      markdown: doc/topics/models.md
     "Errors":
       markdown: doc/topics/errors.md
 
 categoryOrder:
-  - "Connect"
+  - "Connection"
   - "Servers & subscriptions"
   - "Routing"
-  - "Ping & tests"
+  - "Diagnostics"
   - "Settings"
+  - "Config toolkit"
+  - "Models"
   - "Errors"

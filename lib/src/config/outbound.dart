@@ -19,6 +19,7 @@ import 'share_link.dart';
 /// print(outbound.tag);        // My server
 /// print(outbound.toJson());   // {"type":"trojan","tag":"My server",...}
 /// ```
+/// {@category Config toolkit}
 class SingBoxOutbound {
   SingBoxOutbound._({
     required this.type,

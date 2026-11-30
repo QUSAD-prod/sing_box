@@ -2,6 +2,7 @@ import 'connection_status.dart';
 import 'core.dart';
 
 /// Information returned by the native side after initialization.
+/// {@category Models}
 class SingBoxRuntimeInfo {
   /// Creates runtime information.
   const SingBoxRuntimeInfo({

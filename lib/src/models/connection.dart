@@ -2,6 +2,7 @@
 ///
 /// Delivered by `SingBox.watchConnections()`; contains both active and
 /// recently closed connections.
+/// {@category Models}
 class SingBoxConnection {
   /// Creates a connection.
   const SingBoxConnection({

@@ -1,4 +1,5 @@
 /// Options passed to `SingBox.initialize()`.
+/// {@category Settings}
 class SingBoxOptions {
   /// Creates initialization options.
   const SingBoxOptions({
@@ -34,6 +35,7 @@ class SingBoxOptions {
 ///
 /// Android requires every VPN service to run as a foreground service with a
 /// visible notification.
+/// {@category Settings}
 class SingBoxAndroidOptions {
   /// Creates Android options.
   const SingBoxAndroidOptions({
@@ -98,6 +100,7 @@ class SingBoxAndroidOptions {
 ///
 /// The defaults follow the conventions used in the setup guide, so most apps
 /// do not need to set anything.
+/// {@category Settings}
 class SingBoxIosOptions {
   /// Creates iOS options.
   const SingBoxIosOptions({
@@ -135,6 +138,7 @@ class SingBoxIosOptions {
 ///
 /// Usually managed through `SingBoxSettings`; see
 /// `SingBox.setServiceOptions()`.
+/// {@category Settings}
 class SingBoxServiceOptions {
   /// Creates service options.
   const SingBoxServiceOptions({
@@ -232,6 +236,7 @@ class SingBoxServiceOptions {
 }
 
 /// Result of `SingBox.requestAddQuickSettingsTile()`.
+/// {@category Settings}
 enum SingBoxQuickTileResult {
   /// The user added the tile.
   added,

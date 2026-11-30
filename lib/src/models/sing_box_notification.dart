@@ -3,6 +3,7 @@
 /// The core sends notifications for events the user should know about, for
 /// example when a remote rule-set fails to update. Listen with
 /// `SingBox.watchNotifications()`.
+/// {@category Settings}
 class SingBoxNotification {
   /// Creates a notification.
   const SingBoxNotification({

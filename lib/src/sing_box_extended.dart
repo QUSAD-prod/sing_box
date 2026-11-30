@@ -29,6 +29,7 @@ class SingBoxExtended extends SingBox {
   ///
   /// Disabled profiles, complete configs and profiles that need sing-box-lx
   /// features the linked [core] lacks are skipped, as in [SingBox.connectToServers].
+  /// {@category Connection}
   @override
   Future<void> connectToServers(
     List<SingBoxServerConfig> servers, {
@@ -55,6 +56,7 @@ class SingBoxExtended extends SingBox {
   /// outbounds are in rotation and their last measured delay. An empty list
   /// means the group is not round-robin (or the tag is unknown). Needs a
   /// running tunnel and the sing-box-lx core.
+  /// {@category Diagnostics}
   Future<List<SingBoxPoolSlot>> getPool(String groupTag) async {
     if (core != SingBoxCore.lx) {
       throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
@@ -66,6 +68,7 @@ class SingBoxExtended extends SingBox {
   /// A snapshot of the routing rule table of the running core: route rules
   /// and DNS rules ([SingBoxRuleSnapshot.isDns] tells them apart). Needs a
   /// running tunnel and the sing-box-lx core.
+  /// {@category Diagnostics}
   Future<List<SingBoxRuleSnapshot>> getRules() async {
     if (core != SingBoxCore.lx) {
       throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);
@@ -77,6 +80,7 @@ class SingBoxExtended extends SingBox {
   /// DNS resolutions of the running core. Needs the sing-box-lx core; the
   /// stream stays silent while the tunnel is stopped and resumes after it
   /// restarts.
+  /// {@category Diagnostics}
   Stream<SingBoxDnsQuery> watchDnsQueries() {
     if (core != SingBoxCore.lx) {
       throw SingBoxUnsupportedException(SingBoxCore.requiresLxMessage);

@@ -15,6 +15,7 @@
 /// if (sub.total != null) print('used ${sub.used} of ${sub.total} bytes');
 /// if (sub.expire != null) print('expires ${sub.expire}');
 /// ```
+/// {@category Servers & subscriptions}
 class SingBoxSubscription {
   /// Creates a subscription.
   const SingBoxSubscription({

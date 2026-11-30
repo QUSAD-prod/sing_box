@@ -16,6 +16,7 @@ import '../config/outbound.dart';
 ///   rules applied on top.
 ///
 /// Profiles are persisted with `SingBox.addServerConfig()` and friends.
+/// {@category Servers & subscriptions}
 class SingBoxServerConfig {
   /// Creates a server profile.
   const SingBoxServerConfig({

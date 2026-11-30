@@ -8,6 +8,7 @@ import 'routing_rule.dart';
 /// | [dual] | both, preferring `SingBoxDnsOptions.strategy` | IPv4 and IPv6 |
 /// | [ipv4] | `ipv4_only` | IPv6 connections that would go through the proxy are rejected |
 /// | [ipv6] | `ipv6_only` | IPv4 addresses still work, but names resolve to IPv6 only |
+/// {@category Routing}
 enum SingBoxIpVersion {
   /// IPv4 and IPv6 (the default). Which family is preferred when a name has
   /// both is set by `SingBoxDnsOptions.strategy` (IPv4 by default).
@@ -38,6 +39,7 @@ enum SingBoxIpVersion {
 }
 
 /// Where traffic goes when no rule matches it ([SingBoxRoutingRules.mode]).
+/// {@category Routing}
 enum SingBoxRoutingMode {
   /// Everything goes through the proxy except the bypass lists (the
   /// default): [SingBoxRoutingRules.bypassDomains],
@@ -118,6 +120,7 @@ enum SingBoxRoutingMode {
 ///   proxyDomains: ['example.org'],
 /// );
 /// ```
+/// {@category Routing}
 class SingBoxRoutingRules {
   /// Creates routing rules. [mode] defaults to
   /// [SingBoxRoutingMode.proxyAll], every list to empty, [bypassLan] to

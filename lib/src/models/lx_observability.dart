@@ -7,6 +7,7 @@ library;
 /// [SingBoxGroupStrategy.roundRobin]): which outbound is in rotation and its
 /// last measured delay. A non-round-robin group (or an unknown tag) has no
 /// pool.
+/// {@category Diagnostics}
 class SingBoxPoolSlot {
   /// Creates a pool slot.
   const SingBoxPoolSlot({
@@ -40,6 +41,7 @@ class SingBoxPoolSlot {
 /// One entry of the routing rule table snapshot returned by
 /// `SingBoxExtended.getRules()`: route rules and DNS rules of the running
 /// core ([isDns] tells them apart).
+/// {@category Diagnostics}
 class SingBoxRuleSnapshot {
   /// Creates a rule snapshot.
   const SingBoxRuleSnapshot({
@@ -79,6 +81,7 @@ class SingBoxRuleSnapshot {
 
 /// A DNS resolution of the running core, reported by
 /// `SingBoxExtended.watchDnsQueries()`.
+/// {@category Diagnostics}
 class SingBoxDnsQuery {
   /// Creates a DNS query event.
   const SingBoxDnsQuery({
@@ -174,6 +177,7 @@ class SingBoxDnsQuery {
 }
 
 /// The process that issued a [SingBoxDnsQuery].
+/// {@category Diagnostics}
 class SingBoxProcessInfo {
   /// Creates process information.
   const SingBoxProcessInfo({
@@ -210,6 +214,7 @@ class SingBoxProcessInfo {
 }
 
 /// One resource record of a [SingBoxDnsQuery] answer.
+/// {@category Diagnostics}
 class SingBoxDnsAnswer {
   /// Creates a DNS answer record.
   const SingBoxDnsAnswer({

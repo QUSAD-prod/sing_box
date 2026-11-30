@@ -50,6 +50,7 @@ import 'outbound.dart';
 /// final servers = SingBoxShareLink.parseSubscription(responseBody);
 /// final link = SingBoxShareLink.toLink(outbound.json);
 /// ```
+/// {@category Config toolkit}
 abstract final class SingBoxShareLink {
   /// Link schemes accepted by [parse] (lower case, without `://`).
   static const schemes = supportedSchemes;

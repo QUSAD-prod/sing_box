@@ -26,6 +26,7 @@ import 'src/options.dart';
 export 'src/models/runtime_info.dart';
 
 /// Result of [SingBoxPlatform.pingServer].
+/// {@category Models}
 class SingBoxNativePingResult {
   /// Creates a result.
   const SingBoxNativePingResult({
@@ -203,6 +204,7 @@ abstract class SingBoxPlatform extends PlatformInterface {
   }
 
   /// Persists and applies native service options.
+  /// {@category Settings}
   Future<void> setServiceOptions(SingBoxServiceOptions options) {
     throw UnimplementedError('setServiceOptions() has not been implemented.');
   }

@@ -1,4 +1,5 @@
 /// Phase of a network quality (speed) test.
+/// {@category Diagnostics}
 enum SingBoxNetworkQualityPhase {
   /// Measuring idle latency.
   idle,
@@ -20,6 +21,7 @@ enum SingBoxNetworkQualityPhase {
 }
 
 /// Confidence of a network quality measurement.
+/// {@category Diagnostics}
 enum SingBoxMeasurementAccuracy {
   /// Few samples, the value may still change a lot.
   low,
@@ -42,6 +44,7 @@ enum SingBoxMeasurementAccuracy {
 /// The test follows the IETF *Responsiveness under Working Conditions*
 /// methodology (the same as Apple's `networkQuality` tool) and measures
 /// through the proxy, so it reflects the speed the user actually gets.
+/// {@category Diagnostics}
 class SingBoxNetworkQuality {
   /// Creates a measurement.
   const SingBoxNetworkQuality({

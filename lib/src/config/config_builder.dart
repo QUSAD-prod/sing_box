@@ -11,6 +11,7 @@ import 'rule_sets.dart';
 
 /// How the automatic [SingBoxConfigBuilder.autoTag] group of a
 /// multi-outbound configuration picks the outbound.
+/// {@category Config toolkit}
 enum SingBoxGroupStrategy {
   /// Measure the latency of every outbound and use the fastest one
   /// (`urltest`, the default).
@@ -55,6 +56,7 @@ enum SingBoxGroupStrategy {
 ///   rules: const SingBoxRoutingRules(bypassCountries: ['ru'], blockAds: true),
 /// );
 /// ```
+/// {@category Config toolkit}
 class SingBoxConfigBuilder {
   /// Creates a builder using [options].
   const SingBoxConfigBuilder([this.options = const SingBoxConfigOptions()]);

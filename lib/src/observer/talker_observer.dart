@@ -19,6 +19,7 @@ import 'sing_box_observer.dart';
 ///
 /// Traffic statistics are logged only when [logStats] is `true`, because
 /// they arrive every second.
+/// {@category Models}
 class SingBoxTalkerObserver extends SingBoxObserver {
   /// Creates an observer that logs to [talker].
   const SingBoxTalkerObserver(

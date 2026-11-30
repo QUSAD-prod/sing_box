@@ -28,6 +28,7 @@ import 'internal/json_utils.dart';
 /// SingBoxRuleSets.url('geoip-ru');
 /// // 'https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-ru.srs'
 /// ```
+/// {@category Config toolkit}
 abstract final class SingBoxRuleSets {
   /// Tag of the advertising domain list (`geosite-category-ads-all`).
   static const adsTag = 'geosite-category-ads-all';

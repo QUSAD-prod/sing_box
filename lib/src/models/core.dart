@@ -1,6 +1,7 @@
 /// The sing-box core linked into the app. It is chosen when the app is built
 /// (`sing_box: core: lx` in the app's `pubspec.yaml`, see the README section
 /// "sing-box-lx core") and reported by `SingBox.core` after `initialize()`.
+/// {@category Models}
 enum SingBoxCore {
   /// The official sing-box core (SagerNet/sing-box).
   standard,
@@ -23,6 +24,7 @@ enum SingBoxCore {
 }
 
 /// Capabilities that only the sing-box-lx core has ([SingBoxCore.lx]).
+/// {@category Models}
 enum SingBoxCoreFeature {
   /// The Xray-compatible XHTTP ("splithttp") transport (`transport.type:
   /// xhttp`, VLESS links with `type=xhttp`).

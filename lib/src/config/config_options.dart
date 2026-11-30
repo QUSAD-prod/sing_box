@@ -3,6 +3,7 @@ import 'internal/json_utils.dart';
 /// Log level of the generated sing-box configuration (`log.level`).
 ///
 /// [disabled] turns logging off completely (`log.disabled: true`).
+/// {@category Config toolkit}
 enum SingBoxConfigLogLevel {
   /// Most verbose level, includes every packet level event.
   trace('trace'),
@@ -51,6 +52,7 @@ enum SingBoxConfigLogLevel {
 }
 
 /// Network stack of the TUN inbound (`inbounds[].stack`).
+/// {@category Config toolkit}
 enum SingBoxTunStack {
   /// The system network stack: fastest, uses the OS TCP/IP implementation.
   system('system'),
@@ -81,6 +83,7 @@ enum SingBoxTunStack {
 }
 
 /// Domain resolution strategy (`dns.strategy`).
+/// {@category Config toolkit}
 enum SingBoxDnsStrategy {
   /// Prefer IPv4 (A) answers, fall back to IPv6 (default).
   preferIpv4('prefer_ipv4'),
@@ -124,6 +127,7 @@ enum SingBoxDnsStrategy {
 /// ```dart
 /// const tun = SingBoxTunOptions(mtu: 1500, stack: SingBoxTunStack.gvisor);
 /// ```
+/// {@category Config toolkit}
 class SingBoxTunOptions {
   /// Creates TUN options.
   const SingBoxTunOptions({
@@ -286,6 +290,7 @@ class SingBoxTunOptions {
 ///   fakeIp: true,
 /// );
 /// ```
+/// {@category Config toolkit}
 class SingBoxDnsOptions {
   /// Creates DNS options.
   const SingBoxDnsOptions({
@@ -401,6 +406,7 @@ class SingBoxDnsOptions {
 }
 
 /// What a generated configuration listens on (`SingBoxConfigOptions.inboundMode`).
+/// {@category Config toolkit}
 enum SingBoxInboundMode {
   /// A TUN inbound: the VPN captures the traffic of the device (default).
   tun,
@@ -434,6 +440,7 @@ enum SingBoxInboundMode {
 ///
 /// The proxy has no authentication: every app on the device can use it while
 /// the core runs (like in the official sing-box clients).
+/// {@category Config toolkit}
 class SingBoxLocalProxy {
   /// Creates local proxy options.
   const SingBoxLocalProxy({
@@ -556,6 +563,7 @@ class SingBoxLocalProxy {
 ///   ),
 /// );
 /// ```
+/// {@category Config toolkit}
 class SingBoxConfigOptions {
   /// Creates builder options.
   const SingBoxConfigOptions({

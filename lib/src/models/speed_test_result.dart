@@ -4,6 +4,7 @@ import 'network_quality.dart';
 ///
 /// For progress updates and responsiveness metrics use
 /// `SingBox.runNetworkQualityTest()`, which this class summarizes.
+/// {@category Models}
 class SingBoxSpeedTestResult {
   /// Creates a speed test result.
   const SingBoxSpeedTestResult({

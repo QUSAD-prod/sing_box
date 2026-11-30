@@ -1,6 +1,7 @@
 /// Severity of a sing-box log message.
 ///
 /// The numeric [value]s match sing-box's internal levels.
+/// {@category Diagnostics}
 enum SingBoxLogLevel {
   /// Panic (0).
   panic(0),
@@ -42,6 +43,7 @@ enum SingBoxLogLevel {
 }
 
 /// A single log line produced by the sing-box core.
+/// {@category Diagnostics}
 class SingBoxLogEntry {
   /// Creates a log entry.
   const SingBoxLogEntry({
@@ -89,6 +91,7 @@ class SingBoxLogEntry {
 }
 
 /// An event of the log stream, see `SingBox.watchLogEvents()`.
+/// {@category Diagnostics}
 sealed class SingBoxLogEvent {
   const SingBoxLogEvent();
 
@@ -116,6 +119,7 @@ sealed class SingBoxLogEvent {
 
 /// New log entries. When [reset] is `true` the previously received entries
 /// are obsolete (the core restarted) and should be discarded first.
+/// {@category Diagnostics}
 class SingBoxLogBatch extends SingBoxLogEvent {
   /// Creates a batch.
   const SingBoxLogBatch(this.entries, {this.reset = false});
@@ -128,6 +132,7 @@ class SingBoxLogBatch extends SingBoxLogEvent {
 }
 
 /// The log level configured in the running sing-box config.
+/// {@category Diagnostics}
 class SingBoxLogDefaultLevel extends SingBoxLogEvent {
   /// Creates the event.
   const SingBoxLogDefaultLevel(this.level);
@@ -137,6 +142,7 @@ class SingBoxLogDefaultLevel extends SingBoxLogEvent {
 }
 
 /// The log buffer was cleared (for example via `SingBox.clearLogs()`).
+/// {@category Diagnostics}
 class SingBoxLogCleared extends SingBoxLogEvent {
   /// Creates the event.
   const SingBoxLogCleared();

@@ -22,6 +22,7 @@ import 'internal/uri_parts.dart';
 /// SingBoxDnsServer.parse('tls://1.1.1.1', tag: 'dns-remote', detour: 'proxy');
 /// // {type: tls, tag: dns-remote, server: 1.1.1.1, detour: proxy}
 /// ```
+/// {@category Config toolkit}
 abstract final class SingBoxDnsServer {
   static const _defaultPorts = {
     'udp': 53,

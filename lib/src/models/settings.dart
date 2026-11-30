@@ -2,6 +2,7 @@ import '../options.dart';
 
 /// What the sing-box memory monitor (libbox "OOM killer") does while the
 /// tunnel runs. See `SingBoxSettings.oomKiller`.
+/// {@category Settings}
 enum SingBoxOomKiller {
   /// The platform default: [enabled] on iOS, where the Network Extension is
   /// killed by the system above ~50 MB, [off] on Android (like the official
@@ -36,6 +37,7 @@ enum SingBoxOomKiller {
 ///
 /// Routing preferences (bypass and block lists, DNS servers) are kept
 /// separately in `SingBoxRoutingRules`.
+/// {@category Settings}
 class SingBoxSettings {
   /// Creates settings.
   const SingBoxSettings({

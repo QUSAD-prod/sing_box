@@ -12,6 +12,7 @@ import '../config/internal/json_utils.dart';
 ///   print('${ruleSet.tag}: ${ruleSet.isAvailable ? ruleSet.updatedAt : ruleSet.lastError}');
 /// }
 /// ```
+/// {@category Routing}
 class SingBoxRuleSetStatus {
   /// Creates a status.
   const SingBoxRuleSetStatus({

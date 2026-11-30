@@ -24,6 +24,7 @@ import '../models/sing_box_notification.dart';
 /// ```
 ///
 /// See also [SingBoxNoOpObserver] and `SingBoxTalkerObserver`.
+/// {@category Models}
 abstract class SingBoxObserver {
   /// Allows subclasses to have `const` constructors.
   const SingBoxObserver();
@@ -78,6 +79,7 @@ abstract class SingBoxObserver {
 }
 
 /// An observer that ignores every event. This is the default.
+/// {@category Models}
 class SingBoxNoOpObserver extends SingBoxObserver {
   /// Creates the no-op observer.
   const SingBoxNoOpObserver();

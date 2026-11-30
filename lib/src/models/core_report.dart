@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 /// Kind of a [SingBoxCoreReport].
+/// {@category Diagnostics}
 enum SingBoxCoreReportType {
   /// The core crashed (Go panic or fatal error): `go.log` holds the crash
   /// output.
@@ -31,6 +32,7 @@ enum SingBoxCoreReportType {
 ///   print('${report.type.name} ${report.createdAt}: ${report.files}');
 /// }
 /// ```
+/// {@category Diagnostics}
 class SingBoxCoreReport {
   /// Creates a report.
   const SingBoxCoreReport({

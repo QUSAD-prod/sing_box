@@ -1,5 +1,6 @@
 /// State of the system HTTP proxy announced by the VPN
 /// (`SingBoxLocalProxy.systemProxy`), see `SingBox.getSystemProxyStatus()`.
+/// {@category Diagnostics}
 class SingBoxSystemProxyStatus {
   /// Creates a status.
   const SingBoxSystemProxyStatus({

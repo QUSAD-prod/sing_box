@@ -6,6 +6,7 @@
 /// response headers arrive: the real latency of the proxy, including its
 /// handshake. [SingBoxPingMethod.tcp] and [SingBoxPingMethod.icmp] only
 /// measure the network path to the server.
+/// {@category Diagnostics}
 class SingBoxPingResult {
   /// Creates a ping result.
   const SingBoxPingResult({
@@ -130,6 +131,7 @@ class SingBoxPingResult {
 ///
 /// [tcp] and [icmp] bypass the tunnel. The proxy methods use the running
 /// tunnel when it is connected and a temporary core without TUN otherwise.
+/// {@category Diagnostics}
 enum SingBoxPingMethod {
   /// `HEAD` request through the proxy (the default).
   proxyHead,

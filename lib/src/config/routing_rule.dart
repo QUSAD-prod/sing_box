@@ -1,6 +1,7 @@
 import 'internal/json_utils.dart';
 
 /// What a [SingBoxRoutingRule] does with the matching traffic.
+/// {@category Routing}
 enum SingBoxRuleAction {
   /// Connect through the proxy (the main `proxy` selector) and resolve
   /// names with the remote DNS server.
@@ -25,6 +26,7 @@ enum SingBoxRuleAction {
 }
 
 /// Transport protocol matched by [SingBoxRoutingRule.network].
+/// {@category Routing}
 enum SingBoxRuleNetwork {
   /// TCP connections.
   tcp,
@@ -89,6 +91,7 @@ enum SingBoxRuleNetwork {
 ///   ],
 /// );
 /// ```
+/// {@category Routing}
 class SingBoxRoutingRule {
   /// Creates a rule. Every condition defaults to empty.
   const SingBoxRoutingRule({
