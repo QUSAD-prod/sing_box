@@ -39,9 +39,13 @@ Per-task plans: [[roadmap]]. Environment/toolchain: [[libbox-build-environment]]
 - **Pushed by the user 2026-10-30: `release-1.1.0` = `4b990bc`** (e224910 R8 Android + 4b990bc R8 iOS; 42fb96b R7 e2e).
   PR #3 "Release 1.1.0" (release-1.1.0 → main) is open; CI runs on its pull_request events (push to
   release-1.1.0 alone does not trigger CI; workflow_dispatch does).
-- **2026-11-26 session (local Mac, good network): 5 unpushed commits on top of 4b990bc**: 7827591 (R8 share
-  links), 90f0217 (lx e2e), 6e899cd (round-robin), 6196f69 (CI lx), fbfd864 (observability + tt://, amended),
-  a8fecbb (docs). Details in [[roadmap]] R8. The user pushes.
+- **2026-11-26/30 session (local Mac, good network): 22 unpushed commits on top of 4b990bc**. R8 completed
+  (round-robin, CI lx, observability getPool/getRules/DNS stream, tt://, e2e on both cores incl. round-robin
+  rotation and DNS stream on the device), R9 done (README in the user's order with the protocol table,
+  dartdoc categories + {@category} on 210 symbols, topic pages, screenshots, topics, pana 160/160), full audit
+  pass (4 tracks: Dart 2 high/5 med/12 low, Android 1 high/2 med/11 low, iOS 0/5/13, tests&CI 2 high/~5 med)
+  with the high/medium fixes applied and regression-verified: 391 unit tests with both CLIs, Android e2e 11/11
+  standard + 12/12 lx, iOS SPM builds both cores + pods lx, simulator smoke 5/5 both cores. The user pushes.
 - **CI run 40946347417 (PR #3, on 4ba144d): all 8 jobs green** - Analyze & test (341 tests incl. `sing-box check`),
   libbox release, example Android, example iOS spm + cocoapods, Minimum Flutter 3.29.3 android / ios-spm /
   ios-cocoapods (the last two also run `dart run sing_box:setup_ios` and build with the extension). This is the first
@@ -170,14 +174,13 @@ Per-task plans: [[roadmap]]. Environment/toolchain: [[libbox-build-environment]]
 - Still unchecked: `apply()` with `ipVersion` ≠ dual on a config without `dns`.
 
 ## 5. Next (priority queue)
-1. R8 nearly DONE (2026-11-26): round-robin, CI lx, observability (getPool/getRules/DNS stream), tt:// links all
-   implemented and unit-tested (387 tests with both CLIs). REMAINING: re-run the Android e2e + lx e2e with the new
-   code (Xray 26.11.9 fetched), iOS simulator smoke on both cores, real iPhone NE memory with lx (paid team).
-   Then: R13 protocol matrix → R15 deps → R9 README/pub.dev (user's README order: protocol table first,
-   platforms, features, install/docs, "Buy Me a Coffee" last - ask the link) → R10-R12.
-2. **Release 1.1.0** whenever the user says: PR release-1.1.0 → main (squash merge), `doc/releasing.md`.
-3. Remaining R14 gaps: AppChangeReceiver (per-app lists ignore newly installed apps), custom on-demand rules
-   (SSID/interface), extension locale, PLCrashReporter (needs a new dependency - ask).
+1. **Release 1.1.0**: the user pushes release-1.1.0 (+ handoff), CI runs the new e2e/lx jobs, squash-merge
+   PR #3, tag v1.1.0 (publish workflow now also gates on CI green). Before tagging: ask the user for the
+   support link (README "Support" placeholder), decide the open audit items (see the 2026-11-30 report to the
+   user): D14 dead serializers, A11 Kotlin test infra, I3 core-identity check in CI, I5 defaults fallback
+   policy; real iPhone run with lx (paid team) stays unverified.
+2. Remaining R14 gaps: AppChangeReceiver, custom on-demand rules, extension locale, PLCrashReporter.
+3. Later: R13 protocol matrix (the README table was filled from verified results only), R10-R12.
 
 ## 6. How to test
 - **Cloud session (claude.ai/code container)**: no Android SDK (`dl.google.com` blocked by the environment's network
