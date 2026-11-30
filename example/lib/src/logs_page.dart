@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:sing_box/sing_box.dart';
 
@@ -43,8 +47,8 @@ class _LogsPageState extends State<LogsPage> {
               IconButton(
                 tooltip: 'Clear',
                 icon: const Icon(Icons.delete_sweep_outlined),
-                onPressed: () =>
-                    SingBox.instance.clearLogs().catchError((_) {}),
+                onPressed:
+                    () => SingBox.instance.clearLogs().catchError((_) {}),
               ),
             ],
           ),
@@ -54,11 +58,12 @@ class _LogsPageState extends State<LogsPage> {
           child: StreamBuilder<List<SingBoxLogEntry>>(
             stream: _stream,
             builder: (context, snapshot) {
-              final entries = (snapshot.data ?? const [])
-                  .where((e) => e.level.isAtLeast(_minLevel))
-                  .toList()
-                  .reversed
-                  .toList();
+              final entries =
+                  (snapshot.data ?? const [])
+                      .where((e) => e.level.isAtLeast(_minLevel))
+                      .toList()
+                      .reversed
+                      .toList();
               if (entries.isEmpty) {
                 return const Center(
                   child: Text('Logs appear while the VPN is running'),

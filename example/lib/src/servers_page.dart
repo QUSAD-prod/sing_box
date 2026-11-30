@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:convert';
 
@@ -164,17 +168,18 @@ class _ServersPageState extends State<ServersPage> {
         final isFull = decoded.containsKey('outbounds');
         final name = await promptText(context, title: 'Profile name') ?? '';
         final id = 'json-${DateTime.now().millisecondsSinceEpoch}';
-        final server = isFull
-            ? SingBoxServerConfig.fromFullConfig(
-                trimmed,
-                id: id,
-                name: name.isEmpty ? 'Custom config' : name,
-              )
-            : SingBoxServerConfig.fromOutbound(
-                decoded,
-                id: id,
-                name: name.isEmpty ? null : name,
-              );
+        final server =
+            isFull
+                ? SingBoxServerConfig.fromFullConfig(
+                  trimmed,
+                  id: id,
+                  name: name.isEmpty ? 'Custom config' : name,
+                )
+                : SingBoxServerConfig.fromOutbound(
+                  decoded,
+                  id: id,
+                  name: name.isEmpty ? null : name,
+                );
         await _singBox.addServerConfig(server);
         if (mounted) showMessage(context, 'Added ${server.name}');
       } else {
@@ -242,27 +247,29 @@ class _ServersPageState extends State<ServersPage> {
     }
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(server.name),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            '${server.link ?? ''}\n\n$text',
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ),
-        actions: [
-          if (server.link != null)
-            TextButton(
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: server.link!)),
-              child: const Text('Copy link'),
+      builder:
+          (context) => AlertDialog(
+            title: Text(server.name),
+            content: SingleChildScrollView(
+              child: SelectableText(
+                '${server.link ?? ''}\n\n$text',
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
             ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            actions: [
+              if (server.link != null)
+                TextButton(
+                  onPressed:
+                      () =>
+                          Clipboard.setData(ClipboardData(text: server.link!)),
+                  child: const Text('Copy link'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
           ),
-        ],
-      ),
     );
   }
 
@@ -291,9 +298,8 @@ class _ServersPageState extends State<ServersPage> {
                   IconButton(
                     tooltip: 'Update all subscriptions',
                     icon: const Icon(Icons.sync),
-                    onPressed: _subscriptions.isEmpty
-                        ? null
-                        : _updateAllSubscriptions,
+                    onPressed:
+                        _subscriptions.isEmpty ? null : _updateAllSubscriptions,
                   ),
                 ],
               ),
@@ -313,10 +319,11 @@ class _ServersPageState extends State<ServersPage> {
                         await _reload();
                     }
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'update', child: Text('Update')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
-                  ],
+                  itemBuilder:
+                      (context) => const [
+                        PopupMenuItem(value: 'update', child: Text('Update')),
+                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
                 ),
               ),
             SectionHeader(
@@ -333,24 +340,25 @@ class _ServersPageState extends State<ServersPage> {
                     icon: const Icon(Icons.network_ping),
                     enabled: _servers.isNotEmpty,
                     onSelected: _measureAll,
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
-                        value: SingBoxPingMethod.proxyHead,
-                        child: Text('HTTP HEAD through the proxy'),
-                      ),
-                      PopupMenuItem(
-                        value: SingBoxPingMethod.proxyGet,
-                        child: Text('HTTP GET through the proxy'),
-                      ),
-                      PopupMenuItem(
-                        value: SingBoxPingMethod.tcp,
-                        child: Text('TCP handshake'),
-                      ),
-                      PopupMenuItem(
-                        value: SingBoxPingMethod.icmp,
-                        child: Text('ICMP echo'),
-                      ),
-                    ],
+                    itemBuilder:
+                        (context) => const [
+                          PopupMenuItem(
+                            value: SingBoxPingMethod.proxyHead,
+                            child: Text('HTTP HEAD through the proxy'),
+                          ),
+                          PopupMenuItem(
+                            value: SingBoxPingMethod.proxyGet,
+                            child: Text('HTTP GET through the proxy'),
+                          ),
+                          PopupMenuItem(
+                            value: SingBoxPingMethod.tcp,
+                            child: Text('TCP handshake'),
+                          ),
+                          PopupMenuItem(
+                            value: SingBoxPingMethod.icmp,
+                            child: Text('ICMP echo'),
+                          ),
+                        ],
                   ),
                   IconButton(
                     tooltip: 'Connect with all servers (selector + urltest)',
@@ -397,13 +405,17 @@ class _ServersPageState extends State<ServersPage> {
                               await _reload();
                           }
                         },
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(
-                            value: 'connect',
-                            child: Text('Connect'),
-                          ),
-                          PopupMenuItem(value: 'delete', child: Text('Delete')),
-                        ],
+                        itemBuilder:
+                            (context) => const [
+                              PopupMenuItem(
+                                value: 'connect',
+                                child: Text('Connect'),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('Delete'),
+                              ),
+                            ],
                       ),
                     ),
                 ],
@@ -464,9 +476,11 @@ class _GroupsSection extends StatelessWidget {
                             ? 'timeout'
                             : '—',
                       ),
-                      onTap: group.selectable
-                          ? () => singBox.selectOutbound(group.tag, item.tag)
-                          : null,
+                      onTap:
+                          group.selectable
+                              ? () =>
+                                  singBox.selectOutbound(group.tag, item.tag)
+                              : null,
                     ),
                 ],
               ],

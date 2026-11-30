@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Shows a snack bar with [message].
@@ -24,25 +28,26 @@ Future<String?> promptText(
   final controller = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        maxLines: maxLines,
-        decoration: InputDecoration(hintText: hint),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+    builder:
+        (context) => AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            maxLines: maxLines,
+            decoration: InputDecoration(hintText: hint),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('OK'),
+            ),
+          ],
         ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: const Text('OK'),
-        ),
-      ],
-    ),
   );
 }
 

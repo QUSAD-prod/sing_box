@@ -89,9 +89,8 @@ void main() {
   testWidgets('round-robin rotates the pool of several servers', (
     tester,
   ) async {
-    final links = lxServerLinks(
-      host,
-    ).values.where((l) => l.contains('://')).toList();
+    final links =
+        lxServerLinks(host).values.where((l) => l.contains('://')).toList();
     final servers = await singBox.importServerConfigs(links.join('\n'));
     try {
       await SingBoxExtended.instance.connectToServers(

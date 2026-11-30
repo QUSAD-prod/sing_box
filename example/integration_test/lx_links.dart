@@ -15,8 +15,7 @@ const lxVlessEncryption =
 
 /// The AmneziaWG 3 server :51830 as an awg-quick `.conf` (header
 /// protection, so s1-s4 >= 12).
-String lxAwg3Conf(String host) =>
-    '''
+String lxAwg3Conf(String host) => '''
 [Interface]
 PrivateKey = UKHTohowezK0tPiHmkE4tcsJn5G31XcbVem8uEki/0I=
 Address = 10.13.0.2/32

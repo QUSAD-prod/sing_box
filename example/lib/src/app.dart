@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'home_page.dart';

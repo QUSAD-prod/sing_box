@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -91,76 +95,79 @@ class _RoutingPageState extends State<RoutingPage> {
     final ruleSets = TextEditingController();
     final rule = await showDialog<SingBoxRoutingRule>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Custom rule'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SegmentedButton<SingBoxRuleAction>(
-                  segments: const [
-                    ButtonSegment(
-                      value: SingBoxRuleAction.proxy,
-                      label: Text('Proxy'),
+      builder:
+          (context) => StatefulBuilder(
+            builder:
+                (context, setDialogState) => AlertDialog(
+                  title: const Text('Custom rule'),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SegmentedButton<SingBoxRuleAction>(
+                          segments: const [
+                            ButtonSegment(
+                              value: SingBoxRuleAction.proxy,
+                              label: Text('Proxy'),
+                            ),
+                            ButtonSegment(
+                              value: SingBoxRuleAction.direct,
+                              label: Text('Direct'),
+                            ),
+                            ButtonSegment(
+                              value: SingBoxRuleAction.block,
+                              label: Text('Block'),
+                            ),
+                          ],
+                          selected: {action},
+                          onSelectionChanged:
+                              (v) => setDialogState(() => action = v.single),
+                        ),
+                        TextField(
+                          controller: domains,
+                          decoration: const InputDecoration(
+                            labelText: 'Domain suffixes',
+                            hintText: 'example.com, example.org',
+                          ),
+                        ),
+                        TextField(
+                          controller: cidrs,
+                          decoration: const InputDecoration(
+                            labelText: 'IP addresses / CIDRs',
+                            hintText: '10.0.0.0/8',
+                          ),
+                        ),
+                        TextField(
+                          controller: ruleSets,
+                          decoration: const InputDecoration(
+                            labelText: 'Rule-sets (tags or URLs)',
+                            hintText: 'geosite-youtube, https://…/list.srs',
+                          ),
+                        ),
+                      ],
                     ),
-                    ButtonSegment(
-                      value: SingBoxRuleAction.direct,
-                      label: Text('Direct'),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
                     ),
-                    ButtonSegment(
-                      value: SingBoxRuleAction.block,
-                      label: Text('Block'),
+                    FilledButton(
+                      onPressed:
+                          () => Navigator.pop(
+                            context,
+                            SingBoxRoutingRule(
+                              action: action,
+                              domainSuffixes: _split(domains.text),
+                              ipCidrs: _split(cidrs.text),
+                              ruleSets: _split(ruleSets.text),
+                            ),
+                          ),
+                      child: const Text('Add'),
                     ),
                   ],
-                  selected: {action},
-                  onSelectionChanged: (v) =>
-                      setDialogState(() => action = v.single),
                 ),
-                TextField(
-                  controller: domains,
-                  decoration: const InputDecoration(
-                    labelText: 'Domain suffixes',
-                    hintText: 'example.com, example.org',
-                  ),
-                ),
-                TextField(
-                  controller: cidrs,
-                  decoration: const InputDecoration(
-                    labelText: 'IP addresses / CIDRs',
-                    hintText: '10.0.0.0/8',
-                  ),
-                ),
-                TextField(
-                  controller: ruleSets,
-                  decoration: const InputDecoration(
-                    labelText: 'Rule-sets (tags or URLs)',
-                    hintText: 'geosite-youtube, https://…/list.srs',
-                  ),
-                ),
-              ],
-            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                context,
-                SingBoxRoutingRule(
-                  action: action,
-                  domainSuffixes: _split(domains.text),
-                  ipCidrs: _split(cidrs.text),
-                  ruleSets: _split(ruleSets.text),
-                ),
-              ),
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
     );
     if (rule == null) return;
     if (rule.domainSuffixes.isEmpty &&
@@ -244,9 +251,10 @@ class _RoutingPageState extends State<RoutingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final androidOnly = Platform.isAndroid
-        ? null
-        : 'Per-app routing is only available on Android.';
+    final androidOnly =
+        Platform.isAndroid
+            ? null
+            : 'Per-app routing is only available on Android.';
     return RefreshIndicator(
       onRefresh: _reload,
       child: ListView(
@@ -338,20 +346,21 @@ class _RoutingPageState extends State<RoutingPage> {
               if (!SingBoxRuleSets.isSupportedBlockedCountry(v)) return false;
               return _singBox.updateRoutingRules(
                 (r) => r.copyWith(
-                  blockedInCountries: {
-                    ...r.blockedInCountries,
-                    v.trim().toLowerCase(),
-                  }.toList(),
+                  blockedInCountries:
+                      {
+                        ...r.blockedInCountries,
+                        v.trim().toLowerCase(),
+                      }.toList(),
                 ),
               );
             },
-            remove: (v) => _singBox.updateRoutingRules(
-              (r) => r.copyWith(
-                blockedInCountries: r.blockedInCountries
-                    .where((c) => c != v)
-                    .toList(),
-              ),
-            ),
+            remove:
+                (v) => _singBox.updateRoutingRules(
+                  (r) => r.copyWith(
+                    blockedInCountries:
+                        r.blockedInCountries.where((c) => c != v).toList(),
+                  ),
+                ),
           ),
           _list(
             title: 'Through VPN: domains',
@@ -374,21 +383,20 @@ class _RoutingPageState extends State<RoutingPage> {
             note:
                 'Sites and IPs of these countries are reached directly '
                 '(geoip/geosite rule-sets).',
-            add: (v) => _singBox.updateRoutingRules(
-              (r) => r.copyWith(
-                bypassCountries: {
-                  ...r.bypassCountries,
-                  v.toLowerCase(),
-                }.toList(),
-              ),
-            ),
-            remove: (v) => _singBox.updateRoutingRules(
-              (r) => r.copyWith(
-                bypassCountries: r.bypassCountries
-                    .where((c) => c != v)
-                    .toList(),
-              ),
-            ),
+            add:
+                (v) => _singBox.updateRoutingRules(
+                  (r) => r.copyWith(
+                    bypassCountries:
+                        {...r.bypassCountries, v.toLowerCase()}.toList(),
+                  ),
+                ),
+            remove:
+                (v) => _singBox.updateRoutingRules(
+                  (r) => r.copyWith(
+                    bypassCountries:
+                        r.bypassCountries.where((c) => c != v).toList(),
+                  ),
+                ),
           ),
           _list(
             title: 'Bypass domains',
@@ -481,19 +489,20 @@ class _RoutingPageState extends State<RoutingPage> {
             ),
           SectionHeader(
             'Rule-sets',
-            trailing: _updatingRuleSets
-                ? const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+            trailing:
+                _updatingRuleSets
+                    ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                    : IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: 'Download again',
+                      onPressed: _updateRuleSets,
                     ),
-                  )
-                : IconButton(
-                    icon: const Icon(Icons.refresh),
-                    tooltip: 'Download again',
-                    onPressed: _updateRuleSets,
-                  ),
           ),
           if (_ruleSets.isEmpty)
             const ListTile(dense: true, title: Text('None downloaded yet')),

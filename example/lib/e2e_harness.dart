@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 // Entry point for the manual Android lifecycle checks in doc/android.md
 // (app closed while connected, Quick Settings tile, start on boot,
 // Always-on VPN). It needs no server: without HARNESS_LINK it connects
@@ -42,10 +46,11 @@ Future<void> main() async {
         appBar: AppBar(title: const Text('sing_box harness')),
         body: ValueListenableBuilder(
           valueListenable: lines,
-          builder: (context, value, _) => ListView(
-            padding: const EdgeInsets.all(16),
-            children: [for (final line in value) Text(line)],
-          ),
+          builder:
+              (context, value, _) => ListView(
+                padding: const EdgeInsets.all(16),
+                children: [for (final line in value) Text(line)],
+              ),
         ),
       ),
     ),

@@ -230,12 +230,13 @@ void main() {
     );
     expect(get.success, isTrue, reason: '$get');
     expect(get.method, SingBoxPingMethod.proxyGet);
-    final running = await singBox.pingServers([
-      SingBoxServerConfig.fromOutbound(
-        SingBoxShareLink.parse(ssLink).json,
-        id: 'ss',
-      ),
-    ]).toList();
+    final running =
+        await singBox.pingServers([
+          SingBoxServerConfig.fromOutbound(
+            SingBoxShareLink.parse(ssLink).json,
+            id: 'ss',
+          ),
+        ]).toList();
     expect(running.single.success, isTrue, reason: '$running');
     // TCP bypasses the tunnel (protected socket, underlying network).
     final tcp = await singBox.pingOutbound(

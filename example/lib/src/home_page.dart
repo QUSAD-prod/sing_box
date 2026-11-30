@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -79,9 +83,10 @@ class _HomePageState extends State<HomePage> {
   void _runSpeedTest() {
     _qualitySub?.cancel();
     setState(
-      () => _quality = const SingBoxNetworkQuality(
-        phase: SingBoxNetworkQualityPhase.idle,
-      ),
+      () =>
+          _quality = const SingBoxNetworkQuality(
+            phase: SingBoxNetworkQualityPhase.idle,
+          ),
     );
     _qualitySub = _singBox.runNetworkQualityTest().listen(
       (q) => setState(() => _quality = q),
@@ -137,18 +142,19 @@ class _HomePageState extends State<HomePage> {
                               setState(() => _pingMethod = method);
                               _measurePing();
                             },
-                            itemBuilder: (context) => [
-                              for (final method in const [
-                                SingBoxPingMethod.proxyHead,
-                                SingBoxPingMethod.proxyGet,
-                                SingBoxPingMethod.tcp,
-                                SingBoxPingMethod.icmp,
-                              ])
-                                PopupMenuItem(
-                                  value: method,
-                                  child: Text(method.name),
-                                ),
-                            ],
+                            itemBuilder:
+                                (context) => [
+                                  for (final method in const [
+                                    SingBoxPingMethod.proxyHead,
+                                    SingBoxPingMethod.proxyGet,
+                                    SingBoxPingMethod.tcp,
+                                    SingBoxPingMethod.icmp,
+                                  ])
+                                    PopupMenuItem(
+                                      value: method,
+                                      child: Text(method.name),
+                                    ),
+                                ],
                           ),
                           IconButton(
                             icon: const Icon(Icons.refresh),
@@ -182,9 +188,8 @@ class _HomePageState extends State<HomePage> {
     if (q == null) return 'Measures through the tunnel';
     final down = '${q.downloadMbps.toStringAsFixed(1)} Mbps';
     final up = '${q.uploadMbps.toStringAsFixed(1)} Mbps';
-    final latency = q.idleLatency == null
-        ? ''
-        : ', ${q.idleLatency!.inMilliseconds} ms';
+    final latency =
+        q.idleLatency == null ? '' : ', ${q.idleLatency!.inMilliseconds} ms';
     return q.isFinal
         ? '↓ $down  ↑ $up$latency  (RPM ${q.downloadRpm}/${q.uploadRpm})'
         : '${q.phase.name}… ↓ $down  ↑ $up$latency';

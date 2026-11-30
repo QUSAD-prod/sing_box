@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:io';
 
@@ -126,21 +130,22 @@ class _ToolsPageState extends State<ToolsPage> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Generated config'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            text,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Generated config'),
+            content: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -164,8 +169,8 @@ class _ToolsPageState extends State<ToolsPage> {
               Platform.isIOS ? 'VPN On Demand' : 'Restart by the system',
             ),
             value: _settings.autoReconnectOnDisconnect,
-            onChanged: (v) =>
-                _set(SingBoxSettings.keyAutoReconnectOnDisconnect, v),
+            onChanged:
+                (v) => _set(SingBoxSettings.keyAutoReconnectOnDisconnect, v),
           ),
           if (Platform.isAndroid) ...[
             SwitchListTile(
@@ -229,8 +234,8 @@ class _ToolsPageState extends State<ToolsPage> {
                 ),
               ],
               selected: {_settings.oomKiller},
-              onSelectionChanged: (s) =>
-                  _set(SingBoxSettings.keyOomKiller, s.first),
+              onSelectionChanged:
+                  (s) => _set(SingBoxSettings.keyOomKiller, s.first),
             ),
           ),
           ListTile(
@@ -241,9 +246,10 @@ class _ToolsPageState extends State<ToolsPage> {
                   : '${_settings.memoryLimitMb} MiB',
             ),
             trailing: DropdownButton<int>(
-              value: _memoryLimits.contains(_settings.memoryLimitMb)
-                  ? _settings.memoryLimitMb
-                  : 0,
+              value:
+                  _memoryLimits.contains(_settings.memoryLimitMb)
+                      ? _settings.memoryLimitMb
+                      : 0,
               items: [
                 for (final mb in _memoryLimits)
                   DropdownMenuItem(
@@ -261,18 +267,18 @@ class _ToolsPageState extends State<ToolsPage> {
             title: const Text('HTTP/SOCKS5 proxy on 127.0.0.1:2080'),
             subtitle: const Text('Set as the system proxy; applied on connect'),
             value: _singBox.configOptions.localProxy != null,
-            onChanged: (v) => setState(() {
-              // Through the map: copyWith cannot reset localProxy to null.
-              final options = _singBox.configOptions.toMap()
-                ..remove('localProxy');
-              _singBox.configOptions = SingBoxConfigOptions.fromMap({
-                ...options,
-                if (v)
-                  'localProxy': const SingBoxLocalProxy(
-                    systemProxy: true,
-                  ).toMap(),
-              });
-            }),
+            onChanged:
+                (v) => setState(() {
+                  // Through the map: copyWith cannot reset localProxy to null.
+                  final options =
+                      _singBox.configOptions.toMap()..remove('localProxy');
+                  _singBox.configOptions = SingBoxConfigOptions.fromMap({
+                    ...options,
+                    if (v)
+                      'localProxy':
+                          const SingBoxLocalProxy(systemProxy: true).toMap(),
+                  });
+                }),
           ),
           if (Platform.isAndroid)
             SwitchListTile(
@@ -281,13 +287,15 @@ class _ToolsPageState extends State<ToolsPage> {
               value:
                   _singBox.configOptions.inboundMode ==
                   SingBoxInboundMode.proxyOnly,
-              onChanged: (v) => setState(() {
-                _singBox.configOptions = _singBox.configOptions.copyWith(
-                  inboundMode: v
-                      ? SingBoxInboundMode.proxyOnly
-                      : SingBoxInboundMode.tun,
-                );
-              }),
+              onChanged:
+                  (v) => setState(() {
+                    _singBox.configOptions = _singBox.configOptions.copyWith(
+                      inboundMode:
+                          v
+                              ? SingBoxInboundMode.proxyOnly
+                              : SingBoxInboundMode.tun,
+                    );
+                  }),
             ),
           if (connected)
             SwitchListTile(
@@ -298,18 +306,19 @@ class _ToolsPageState extends State<ToolsPage> {
                     : 'Not available in this configuration',
               ),
               value: _systemProxy.enabled,
-              onChanged: _systemProxy.available
-                  ? (v) async {
-                      try {
-                        await _singBox.setSystemProxyEnabled(v);
-                      } on SingBoxException catch (e) {
-                        if (context.mounted) {
-                          showMessage(context, e.message, error: true);
+              onChanged:
+                  _systemProxy.available
+                      ? (v) async {
+                        try {
+                          await _singBox.setSystemProxyEnabled(v);
+                        } on SingBoxException catch (e) {
+                          if (context.mounted) {
+                            showMessage(context, e.message, error: true);
+                          }
                         }
+                        await _reload();
                       }
-                      await _reload();
-                    }
-                  : null,
+                      : null,
             ),
           const SectionHeader('Permissions'),
           ListTile(
@@ -376,8 +385,8 @@ class _ToolsPageState extends State<ToolsPage> {
                 _stun == null
                     ? ''
                     : 'Mapping: ${_stun!.natMapping.name}, '
-                          'filtering: ${_stun!.natFiltering.name}, '
-                          'latency: ${_stun!.latency?.inMilliseconds ?? '-'} ms',
+                        'filtering: ${_stun!.natFiltering.name}, '
+                        'latency: ${_stun!.latency?.inMilliseconds ?? '-'} ms',
               ),
             ),
             const _ConnectionsSection(),
@@ -388,7 +397,7 @@ class _ToolsPageState extends State<ToolsPage> {
                   _pool.isEmpty
                       ? 'Round-robin pool of "auto": empty (not round-robin)'
                       : 'Round-robin pool: '
-                            '${_pool.map((s) => '${s.tag} (${s.delay} ms)').join(', ')}',
+                          '${_pool.map((s) => '${s.tag} (${s.delay} ms)').join(', ')}',
                 ),
                 trailing: IconButton(
                   icon: const Icon(Icons.refresh),
@@ -415,7 +424,7 @@ class _ToolsPageState extends State<ToolsPage> {
                       query.failed
                           ? 'failed: ${query.error}'
                           : '${query.dnsServer} · '
-                                '${query.answers.map((a) => a.rData).join(', ')}',
+                              '${query.answers.map((a) => a.rData).join(', ')}',
                     ),
                   ),
             ],
@@ -428,11 +437,12 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
           FutureBuilder<String>(
             future: _singBox.getSingBoxVersion(),
-            builder: (context, snapshot) => ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('sing-box core'),
-              subtitle: Text(snapshot.data ?? '…'),
-            ),
+            builder:
+                (context, snapshot) => ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('sing-box core'),
+                  subtitle: Text(snapshot.data ?? '…'),
+                ),
           ),
         ],
       ),
@@ -449,10 +459,11 @@ class _ConnectionsSection extends StatelessWidget {
     return StreamBuilder<List<SingBoxConnection>>(
       stream: singBox.watchConnections(),
       builder: (context, snapshot) {
-        final active = (snapshot.data ?? const [])
-            .where((c) => c.isActive)
-            .take(50)
-            .toList();
+        final active =
+            (snapshot.data ?? const [])
+                .where((c) => c.isActive)
+                .take(50)
+                .toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
