@@ -618,6 +618,25 @@ features. `--core lx` builds the sing-box-lx core (version from
   entitlement for both the app and the extension.
 - **Size**: ship an App Bundle (Android) - each ABI adds ~60 MB of libbox.
 
+## Migrating from 1.0.0
+
+1.1.0 is backwards compatible: existing apps build and run unchanged,
+nothing must be migrated.
+
+- **Changed measurement default**: `SingBoxPingMethod.urlTest` is a
+  deprecated alias of `proxyHead`, and `pingServers()` now measures with
+  `proxyHead` by default instead of a TCP handshake while the VPN is
+  stopped. Pass `method: SingBoxPingMethod.tcp` for the old behaviour.
+- **`bypassCountries: ['ru']`** now also connects the sites that only work
+  from inside Russia directly (`geosite-ru-available-only-inside`).
+- **Deprecated, still working**: `SingBoxSettings.disableMemoryLimit` →
+  `oomKiller: SingBoxOomKiller.off`.
+- **Lower minimum**: Flutter 3.29+ / Dart 3.7+ (1.0.0 required
+  Flutter 3.44+ / Dart 3.12+), so apps may lower their own requirement.
+- Everything else is additive: subscriptions, Clash YAML, built-in routing,
+  four ping methods, iOS without CocoaPods, engine options, the
+  sing-box-lx core with round-robin and observability, TrustTunnel links.
+
 ## Migrating from 0.0.1
 
 1.0.0 is a rewrite on top of sing-box 1.14:
