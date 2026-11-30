@@ -11,9 +11,12 @@ plugin. It exercises most of the API:
 | **Logs** | the live core log buffer |
 | **Tools** | permissions, settings (auto connect, kill switch, start on boot), Always-on VPN settings, Quick Settings tile, clash mode, active connections, STUN NAT test, the running config |
 
-The essentials fit in a few lines:
+## Quick start
+
+The essentials fit in a few lines — copy, paste, connect:
 
 ```dart
+import 'package:flutter/material.dart';
 import 'package:sing_box/sing_box.dart';
 
 Future<void> main() async {

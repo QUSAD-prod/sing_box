@@ -21,67 +21,126 @@ await SingBox.instance.connect('vless://…@example.com:443?security=reality&…
 SingBox.instance.watchConnectionStats().listen((s) => print('↓ ${s.downloadSpeed} B/s'));
 ```
 
-## Features
+## Protocol support
 
-- **All sing-box protocols**: VLESS (Reality, Vision), VMess, Trojan, Shadowsocks
-  (incl. 2022 and plugins), Hysteria / Hysteria2, TUIC, WireGuard, AnyTLS,
-  ShadowTLS, SOCKS, HTTP, SSH and more, with WebSocket, gRPC, HTTP/2,
-  HTTPUpgrade and QUIC transports, uTLS fingerprints and multiplexing.
-- **Share links and subscriptions**: import `vless://`, `vmess://`, `trojan://`,
-  `ss://`, `hysteria2://`, `hysteria://`, `tuic://`, `anytls://`,
-  `wireguard://`, `socks://`, `http://` links and base64, plain, sing-box
-  JSON, SIP008 and **Clash / mihomo YAML** subscriptions; export profiles
-  back to links.
-- **Subscriptions by URL**: download and refresh subscriptions with traffic
-  used, limit and expiry (`subscription-userinfo`), provider name, update
-  interval and links; automatic updates of stale subscriptions.
-- **Config generation**: a complete, validated sing-box 1.14 configuration
-  (TUN, DNS, routing, URL test groups, cache, clash API) is generated from a
-  link or outbound - or bring your own full config.
-- **Connection control**: connect, disconnect, reload in place, instant server
-  switching without reconnecting, automatic best-server selection (URL test).
-- **Live data streams**: status with error reasons and session start time,
-  traffic speed and totals, core logs, outbound groups with latencies,
-  active connections (close individually), clash mode.
-- **Tests**: latency by HTTP `HEAD`/`GET` through the proxy (also while disconnected and for UDP protocols), TCP handshake or ICMP, speed test
-  (download/upload capacity and responsiveness, RFC-style network quality),
-  STUN NAT type / UDP test.
-- **Routing rules**: everything through the VPN or **only the listed
-  resources** (e.g. sites blocked in Russia); proxy, bypass or block apps
-  (Android), domains and subnets, "only these apps use the VPN", bypass LAN,
-  bypass whole countries (geoip / geosite rule-sets), ordered **custom rules**
-  (domains, keywords, regexes, IPs, ports, apps, rule-sets by tag or URL,
-  protocols), QUIC blocking, BitTorrent directly, ad blocking, custom DNS
-  (UDP, TCP, DoT, DoH, DoQ, DoH3), IP version: IPv4 and IPv6, IPv4 only or
-  IPv6 only; JSON export / import.
-- **Reliable rule-sets**: the plugin downloads rule-sets itself (with
-  jsDelivr mirrors) and the core reads local files, so a blocked or slow
-  rule-set host never stops the VPN from starting.
-- **Persistence**: settings, server profiles and routing rules are stored
-  natively and applied automatically.
-- **Platform integration**: Android foreground notification with live speed
-  and a Stop button, Quick Settings tile, start on boot, Always-on VPN support;
-  iOS VPN On Demand (auto reconnect) and `includeAllNetworks` kill switch.
-- **Diagnostics**: typed exceptions with the exact sing-box error message,
-  observer hooks (with a [Talker](https://pub.dev/packages/talker) adapter).
+The bundled core is **sing-box 1.14.4**. [sing-box-lx](#sing-box-lx-core) is a
+fork of the same version with client extras for current Xray and AmneziaWG
+servers; it supports everything the standard core supports.
+
+| Protocol / transport | sing-box core ¹ | sing-box-lx core ² |
+| --- | --- | --- |
+| VLESS — `tcp`, `ws`, `grpc`, `http` / `h2`, `httpupgrade`, `quic`; TLS; REALITY (`pbk` / `sid` / `spx`); Vision flow | ✓ | ✓ |
+| VMess | ✓ | ✓ |
+| Trojan | ✓ | ✓ |
+| Shadowsocks — SIP002, SIP022 (2022 ciphers), legacy, `obfs-local` / `v2ray-plugin` | ✓ | ✓ |
+| Hysteria2 — `salamander` obfs, port hopping | ✓ | ✓ |
+| Hysteria v1 | ✓ | ✓ |
+| TUIC v5 | ✓ | ✓ |
+| AnyTLS | ✓ | ✓ |
+| SOCKS4 / SOCKS5 | ✓ | ✓ |
+| HTTP(S) proxy | ✓ | ✓ |
+| WireGuard (endpoint) | ✓ | ✓ |
+| VLESS / VMess / Trojan — XHTTP transport (all modes, with REALITY; Xray `extra` converted) | requires lx | ✓ |
+| VLESS post-quantum `encryption` (ML-KEM-768) | requires lx | ✓ |
+| AmneziaWG 2.0 / 3.x (`wireguard://` parameters, `.conf`) | requires lx | ✓ |
+| REALITY hybrid key share | requires lx | ✓ |
+| Round-robin `urltest` groups (`mode: round_robin`) | requires lx | ✓ |
+| TrustTunnel (`tt://` links) ³ | requires lx | ✓ |
+| MASQUE (Cloudflare WARP) ³ | requires lx | ✓ |
+| `chain` multi-hop outbound | requires lx | ✓ |
+| DNS server groups | requires lx | ✓ |
+| Tailscale ⁴ | ✗ | ✗ |
+| OpenVPN ⁴ | ✗ | ✗ |
+| OpenConnect ⁴ | ✗ | ✗ |
+| Naive ⁴ | ✗ | ✗ |
+
+Share links for every standard-core protocol parse and export and pass
+`sing-box check`.
+
+¹ Standard-core rows were verified end to end on an Android emulator against
+a local sing-box server.
+² lx-core rows were verified end to end on the Android emulator against real
+Xray-core and sing-box-lx servers, or by the lx CLI: round-robin groups,
+`chain` outbounds and DNS server groups are config-checked against the lx CLI;
+TrustTunnel links parse and pass the lx CLI check but have no live server test
+yet.
+³ MASQUE and TrustTunnel have no share-link formats: MASQUE is a JSON outbound
+only, TrustTunnel links use the `tt://` deep link.
+⁴ Not built into either core by design.
 
 ## Platform support
 
-| | Android | iOS |
-| --- | --- | --- |
-| Minimum version | 7.0 (API 24) | 15.0 |
-| VPN mechanism | `VpnService` (foreground service) | Packet Tunnel Network Extension |
-| Per-app routing | ✅ | ❌ (requires MDM) |
-| Kill switch | System setting (*Block connections without VPN*) | `includeAllNetworks` |
-| Auto reconnect | Always-on VPN | VPN On Demand |
-| Start on boot | ✅ | via On Demand |
-| Quick Settings tile | ✅ (Android 7+, add prompt on 13+) | – |
-| Simulator / emulator | Emulator: full support | Simulator: UI only, Network Extensions do not run |
+| | Android | iOS | macOS | Windows | Linux |
+| --- | --- | --- | --- | --- | --- |
+| Status | ✓ | ✓ | in development | in development | in development |
+| Minimum version | 7.0 (API 24) | 15.0 | – | – | – |
+| VPN mechanism | `VpnService` (foreground service) | Packet Tunnel Network Extension | – | – | – |
+| Per-app routing | ✅ | ❌ (requires MDM) | – | – | – |
+| Kill switch | System setting (*Block connections without VPN*) | `includeAllNetworks` | – | – | – |
+| Auto reconnect | Always-on VPN | VPN On Demand | – | – | – |
+| Start on boot | ✅ | via On Demand | – | – | – |
+| Quick Settings tile | ✅ (Android 7+, add prompt on 13+) | – | – | – | – |
+| Simulator / emulator | Emulator: full support | Simulator: UI only, Network Extensions do not run | – | – | – |
 
-The bundled core is **sing-box 1.14.4** built with `with_gvisor`, `with_quic`,
-`with_wireguard`, `with_utls`, `with_clash_api` (Apple adds `with_dhcp` and
-`with_low_memory`). Tailscale, naive and other heavy components are not
-included; see [Building libbox](#building-libbox-yourself).
+The bundled core is built with `with_gvisor`, `with_quic`, `with_wireguard`,
+`with_utls`, `with_clash_api` (Apple adds `with_dhcp` and `with_low_memory`).
+Tailscale, naive and other heavy components are not included; see
+[Building libbox](#building-libbox-yourself).
+
+## Features
+
+**Protocols and transports** — VLESS (Reality, Vision), VMess, Trojan,
+Shadowsocks (incl. 2022 and plugins), Hysteria / Hysteria2, TUIC, WireGuard,
+AnyTLS, ShadowTLS, SOCKS, HTTP, SSH and more, with WebSocket, gRPC, HTTP/2,
+HTTPUpgrade and QUIC transports, uTLS fingerprints and multiplexing. See the
+full [protocol table](#protocol-support).
+
+**Share links and subscriptions** — import `vless://`, `vmess://`, `trojan://`,
+`ss://`, `hysteria2://`, `hysteria://`, `tuic://`, `anytls://`,
+`wireguard://`, `socks://`, `http://` links and base64, plain, sing-box
+JSON, SIP008 and **Clash / mihomo YAML** subscriptions; export profiles back
+to links.
+
+**Subscriptions by URL** — download and refresh subscriptions with traffic
+used, limit and expiry (`subscription-userinfo`), provider name, update
+interval and links; automatic updates of stale subscriptions.
+
+**Config generation** — a complete, validated sing-box 1.14 configuration
+(TUN, DNS, routing, URL test groups, cache, clash API) is generated from a
+link or outbound - or bring your own full config.
+
+**Connection control** — connect, disconnect, reload in place, instant server
+switching without reconnecting, automatic best-server selection (URL test).
+
+**Live data streams** — status with error reasons and session start time,
+traffic speed and totals, core logs, outbound groups with latencies, active
+connections (close individually), clash mode.
+
+**Routing** — everything through the VPN or **only the listed resources**
+(e.g. sites blocked in Russia); proxy, bypass or block apps (Android), domains
+and subnets, "only these apps use the VPN", bypass LAN, bypass whole countries
+(geoip / geosite rule-sets), ordered **custom rules** (domains, keywords,
+regexes, IPs, ports, apps, rule-sets by tag or URL, protocols), QUIC blocking,
+BitTorrent directly, ad blocking, custom DNS (UDP, TCP, DoT, DoH, DoQ, DoH3),
+IP version: IPv4 and IPv6, IPv4 only or IPv6 only; JSON export / import.
+
+**Reliable rule-sets** — the plugin downloads rule-sets itself (with jsDelivr
+mirrors) and the core reads local files, so a blocked or slow rule-set host
+never stops the VPN from starting.
+
+**Tests** — latency by HTTP `HEAD` / `GET` through the proxy (also while
+disconnected and for UDP protocols), TCP handshake or ICMP, speed test
+(download / upload capacity and responsiveness, RFC-style network quality),
+STUN NAT type / UDP test.
+
+**Persistence and platform integration** — settings, server profiles and
+routing rules are stored natively and applied automatically. Android:
+foreground notification with live speed and a Stop button, Quick Settings
+tile, start on boot, Always-on VPN support. iOS: VPN On Demand (auto
+reconnect) and `includeAllNetworks` kill switch.
+
+**Diagnostics** — typed exceptions with the exact sing-box error message,
+observer hooks (with a [Talker](https://pub.dev/packages/talker) adapter).
 
 ## Installation
 
@@ -104,7 +163,8 @@ and verified with SHA-256:
 
 Offline or custom builds: see [Using your own libbox build](#using-your-own-libbox-build).
 
-### Android setup
+<details>
+<summary><b>Android setup</b></summary>
 
 Nothing is required for a basic setup: the plugin declares the VPN service,
 the foreground service type, and the permissions it needs (`INTERNET`,
@@ -136,7 +196,10 @@ Recommended:
 See [doc/android.md](doc/android.md) for details (Always-on VPN, Quick
 Settings tile, ProGuard, offline builds, troubleshooting).
 
-### iOS setup
+</details>
+
+<details>
+<summary><b>iOS setup</b></summary>
 
 A VPN on iOS runs in a separate **Packet Tunnel Network Extension** process,
 so the host app needs an extra target. This requires a paid Apple Developer
@@ -188,6 +251,8 @@ The example app contains a complete, working setup. See
 [doc/ios.md](doc/ios.md) for the manual setup, how the tunnel works,
 troubleshooting and memory notes.
 
+</details>
+
 ## Quick start
 
 ```dart
@@ -227,41 +292,53 @@ StreamBuilder<SingBoxConnectionStatus>(
 );
 ```
 
-## Usage guide
+## Examples
 
-### Initialization
+The [`example/`](example) directory contains a complete, working VPN client
+that exercises most of the API:
 
-Call `initialize()` once before using the API, ideally in `main()`. It sets up
-the core, the Android notification channel and the iOS VPN profile, starts
-tracking the tunnel state (a tunnel that is already running is picked up
-automatically), applies the stored settings and, if
-`SingBoxSettings.autoConnectOnStart` is enabled, connects to the active
-server.
+- **sing-box VPN** page — connect / disconnect, live status with error
+  reasons, traffic speed and totals, latency of the current server, network
+  quality speed test;
+- **Servers** — subscriptions by URL (traffic, expiry, update), share links,
+  Clash YAML and JSON imports, server profiles, groups with URL test and
+  instant switching;
+- **Routing** — IP version, bypass / blocked / proxy-only apps, domains and
+  subnets, countries, ad blocking, custom DNS;
+- **Logs** and **Tools** — permissions, settings, Always-on VPN, Quick
+  Settings tile, clash mode, connections, STUN NAT test, the running config.
 
-```dart
-await SingBox.instance.initialize(const SingBoxOptions(
-  logMaxLines: 3000,
-  android: SingBoxAndroidOptions(
-    notificationTitle: 'My VPN',
-    notificationIcon: 'ic_vpn',
-    showTrafficInNotification: true,
-    stopActionTitle: 'Disconnect',
-  ),
-  ios: SingBoxIosOptions(profileName: 'My VPN'),
-));
+```bash
+cd example
+flutter run
 ```
 
-### Connecting
+See [example/README.md](example/README.md) for a copy-pasteable quick start
+and the test commands.
 
-`connect()` accepts several kinds of input:
+### Testing your app
 
-| Input | Result |
-| --- | --- |
-| A share link (`vless://…`) | Parsed and wrapped into a complete config |
-| Several links / a base64 subscription | All servers in a `proxy` selector with an automatic `auto` (URL test) member |
-| An outbound JSON object | Wrapped into a complete config |
-| A JSON array of outbounds | Same as several links |
-| A complete sing-box config | Used as is, with your routing rules applied (`applyRules: false` to disable) |
+`SingBoxPlatform.instance` can be replaced with a fake in unit tests:
+
+```dart
+class FakeSingBox extends SingBoxPlatform with MockPlatformInterfaceMixin { … }
+
+setUp(() => SingBoxPlatform.instance = FakeSingBox());
+```
+
+See `test/support/fake_platform.dart` in this repository for a complete
+in-memory implementation.
+
+## Usage guide
+
+The API is summarized below; each topic has a detailed page in
+[doc/topics/](doc/topics/).
+
+### Connect
+
+`connect()` accepts a share link, several links, an outbound or a complete
+sing-box config, validates it with the sing-box core and waits until the
+tunnel is connected:
 
 ```dart
 await singBox.connect(link);
@@ -274,372 +351,79 @@ await singBox.restart();               // stop + start
 await singBox.disconnect();
 ```
 
-The final configuration is validated by sing-box before the tunnel starts.
-To inspect it without connecting use `buildConfig()`, `checkConfig()`,
-`validateConfig()` and `formatConfig()`.
+Initialization, permissions, waiting semantics and status / statistics:
+[Connect](doc/topics/connect.md).
 
-`connect()` completes once the tunnel is **actually connected**. If the core
-fails to start (unreachable rule-set, a broken outbound, a revoked
-permission, …) it throws a `SingBoxStartException` whose `message` is the
-exact sing-box error; if the tunnel is still connecting after `timeout`
-(30 s by default) it throws a `SingBoxTimeoutException` and leaves the tunnel
-connecting. Pass `waitUntilConnected: false` to return as soon as the start
-was requested and follow `watchConnectionState()` instead.
-
-Start and stop requests are executed in order, so rapid toggling always
-ends in the state of the last call: a `connect()` that is still waiting when
-`disconnect()` or another `connect()` is called throws a
-`SingBoxCancelledException` (usually safe to ignore).
-
-`connect()` asks for the VPN permission when needed (pass
-`requestPermission: false` to handle it yourself with
-`hasVpnPermission()` / `requestVpnPermission()`). On Android 13+ also call
-`requestNotificationPermission()` so the VPN notification is visible.
-
-### Status and statistics
-
-```dart
-singBox.status;            // cached SingBoxConnectionStatus
-singBox.state.startedAt;   // session start
-singBox.watchConnectionStatus().listen((status) { … });
-singBox.watchConnectionState().listen((state) {
-  if (state.error != null) print('Stopped: ${state.error}');
-});
-singBox.watchConnectionStats().listen((s) {
-  print('${s.downloadSpeed} B/s down, ${s.uploadTotal} bytes up, '
-      '${s.connectionsOut} connections, session ${s.duration}');
-});
-await singBox.waitForStatus(SingBoxConnectionStatus.connected);
-```
-
-### Server profiles
+### Servers & subscriptions
 
 ```dart
 final imported = await singBox.importServerConfigs(linksOrSubscriptionBody);
 await singBox.setActiveServerConfig(imported.first.id);
 await singBox.connectToActiveServer();
 
-final server = SingBoxServerConfig.fromOutbound(outboundJson, name: 'Office');
-await singBox.addServerConfig(server);
-await singBox.updateServerConfig(server.copyWith(name: 'Office (new)'));
-await singBox.removeServerConfig(server.id);
-final all = await singBox.getServerConfigs();
-
-final link = SingBoxShareLink.toLink(server.outbound!); // export
-```
-
-### Subscriptions
-
-`addSubscription()` downloads a subscription URL, imports its servers as
-profiles (their `subscriptionId` is the subscription id) and stores the
-subscription with the metadata the provider sends in its response headers:
-
-```dart
 final sub = await singBox.addSubscription(
   'https://example.com/sub/token',
-  name: 'My provider',              // optional: else profile-title or the host
-  headers: {'x-hwid': deviceId},    // optional extra request headers
+  name: 'My provider',
 );
-print('${sub.name}: ${sub.serverCount} servers');
-print('traffic ${sub.used} / ${sub.total} bytes, expires ${sub.expire}');
+print('${sub.serverCount} servers, traffic ${sub.used} / ${sub.total}');
 
-await singBox.updateSubscription(sub.id);               // download again
-await singBox.updateSubscriptions(onlyStale: true);     // e.g. on app resume
-await singBox.editSubscription(sub.copyWith(updateInterval: const Duration(hours: 6)));
-await singBox.removeSubscription(sub.id);               // and its servers
-
-singBox.watchSubscriptions().listen((subs) { … });
+await singBox.connectToServers(await singBox.getServerConfigs()); // instant switching
+singBox.watchGroups().listen((groups) { … });                     // URL test groups
 ```
 
-| `SingBoxSubscription` field | Source |
-| --- | --- |
-| `upload`, `download`, `total`, `expire` (and `used`, `remaining`, `isExpired`) | `subscription-userinfo` |
-| `name` | your `name`, else `profile-title` (plain or `base64:`), else the `content-disposition` file name, else the URL host |
-| `providerUpdateInterval` | `profile-update-interval` (hours); `updateInterval` overrides it, default 24 h |
-| `webPageUrl`, `supportUrl`, `announce` | `profile-web-page-url`, `support-url`, `announce` |
-| `lastUpdated`, `lastError`, `serverCount` | the last update |
+Server profiles, subscriptions (formats, `subscription-userinfo`, updates)
+and groups: [Servers & subscriptions](doc/topics/servers-subscriptions.md).
 
-* **Formats**: share links (plain or base64), a sing-box configuration or
-  outbound list, SIP008 and Clash / mihomo YAML (see
-  [Supported subscription formats](#supported-subscription-formats)).
-* **User-Agent**: many providers choose the format by it. The default is
-  `sing-box/<core version>`; change it for all subscriptions with
-  `SingBox.subscriptionUserAgent` or per subscription with `userAgent`.
-* **Updates**: `initialize()` refreshes subscriptions with `autoUpdate`
-  that are older than their interval; call `updateSubscriptions(onlyStale:
-  true)` again when the app returns to the foreground. An update replaces
-  the subscription's servers; servers keep their id
-  (`<subscription id>/<server name>`) and `enabled` flag when the provider
-  keeps their names, so the active server stays selected. A running tunnel
-  is not reloaded.
-* **Errors**: a failed download or a body without supported servers throws
-  `SingBoxSubscriptionException` (with `statusCode` for HTTP errors); for
-  updates it is also stored in `lastError` and the old servers are kept.
-
-### Groups, instant switching and latency
-
-Connect with several servers at once to switch between them without
-reconnecting and to let sing-box pick the fastest one:
+### Routing
 
 ```dart
-await singBox.connectToServers(await singBox.getServerConfigs());
-
-singBox.watchGroups().listen((groups) {
-  for (final group in groups) {
-    print('${group.tag}: ${group.selected}');
-    for (final item in group.items) {
-      print('  ${item.tag}: ${item.urlTestDelay ?? '-'} ms');
-    }
-  }
-});
-
-await singBox.selectOutbound(SingBoxConfigBuilder.proxyTag, 'Server B');
-await singBox.selectOutbound(SingBoxConfigBuilder.proxyTag, SingBoxConfigBuilder.autoTag);
-await singBox.urlTest(SingBoxConfigBuilder.proxyTag);           // test every member
-final ping = await singBox.pingCurrentServer();                 // SingBoxPingResult
-final group = await singBox.testGroup(SingBoxConfigBuilder.proxyTag);
-```
-
-#### Latency (ping)
-
-Four ways to measure a server (`SingBoxPingMethod`):
-
-| Method | What is measured | Works for | Tunnel |
-| --- | --- | --- | --- |
-| `proxyHead` (default) | `HEAD` of `SingBoxConfigOptions.urlTestUrl` through the server, until the response headers arrive | every protocol, UDP based ones included | through it, or a temporary core while stopped |
-| `proxyGet` | the same with `GET` | every protocol | same |
-| `tcp` | TCP handshake with the server | TCP based protocols (not Hysteria, TUIC, WireGuard, QUIC transports) | bypasses it |
-| `icmp` | one ICMP echo | servers that answer ping | bypasses it |
-
-```dart
-final current = await singBox.pingCurrentServer();                    // proxyHead
-final viaGet = await singBox.pingOutbound('Server B', method: SingBoxPingMethod.proxyGet);
-final servers = await singBox.getServerConfigs();
-singBox.pingServers(servers, method: SingBoxPingMethod.tcp, concurrency: 8).listen((r) {
-  print('${r.serverId}: ${r.success ? '${r.ping} ms' : r.errorMessage}');
-});
-```
-
-How it works:
-
-* **Connected**: generated and applied configurations contain probe routes:
-  a connection from the app to `198.51.100.1:20000+i`
-  (`SingBoxConfigOptions.probeAddress`, an unused TEST-NET address) goes
-  through outbound `i` to the host of `urlTestUrl`. The app sends the
-  request itself, so no local port is opened. Without probe routes (a
-  complete config of your own, or the app excluded from the tunnel)
-  sing-box's URL test of the outbound is used. `pingServers()` measures the
-  profiles of the running configuration and fails the others; connect with
-  `connectToServers()` to measure them all.
-* **Stopped**: `pingServers()` starts a temporary core in the app (no TUN,
-  inbounds on `127.0.0.1`, at most 64 profiles at a time), measures and
-  stops it. This also gives real latency for UDP based protocols.
-* **TCP / ICMP** are measured natively outside the tunnel; the server name is
-  resolved by the underlying network, not by the tunnel's DNS (FakeIP).
-  Android protects the sockets from the VPN; iOS measures in the Packet
-  Tunnel extension while the tunnel runs. ICMP numbers on emulators are not
-  meaningful (the emulator answers itself).
-
-Results carry `method`, `url` and the HTTP `statusCode` (proxy methods).
-`SingBoxPingMethod.urlTest` is a deprecated alias of `proxyHead`.
-
-### Speed and NAT tests
-
-```dart
-final result = await singBox.testSpeed();
-print('${result.downloadMbps} / ${result.uploadMbps} Mbps');
-
-singBox.runNetworkQualityTest().listen((q) {
-  print('${q.phase.name}: ${q.downloadMbps} Mbps, RPM ${q.downloadRpm}');
-});
-
-await for (final r in singBox.runStunTest()) {
-  print('${r.externalAddress} mapping=${r.natMapping.name}');
-}
-```
-
-### Routing rules
-
-Rules are stored natively, applied to every generated or user supplied
-config, and re-applied to a running tunnel immediately
-(`SingBox.reloadOnRulesChange`).
-
-```dart
-await singBox.addAppToBypass('com.bank.app');        // Android: not via VPN
-await singBox.setProxyApps(['org.telegram.messenger']); // Android: only these via VPN
-await singBox.addBlockedApp('com.tracker.app');      // Android: traffic rejected
+await singBox.addAppToBypass('com.bank.app');            // Android: not via VPN
 await singBox.addDomainToBypass('example.ru');
-await singBox.addSubnetToBypass('10.0.0.0/8');
-await singBox.addBlockedDomain('ads.example.com');
-await singBox.setDnsServers(['https://1.1.1.1/dns-query', 'tls://8.8.8.8']);
-
-await singBox.updateRoutingRules((r) => r.copyWith(
-  bypassLan: true,
-  bypassCountries: ['ru'], // geoip-ru + geosite-ru rule-sets go direct
-  blockAds: true,          // geosite-category-ads-all
-  blockQuic: true,         // apps fall back to TCP
-  bittorrentDirect: true,  // torrents never use the VPN
-));
-
-await singBox.setIpVersion(SingBoxIpVersion.ipv4); // IPv4 only
-```
-
-**Routing mode** (`SingBoxRoutingRules.mode`) decides where traffic that no
-rule matches goes. The lists work in both modes:
-
-| Mode | Unmatched traffic | Typical use |
-| --- | --- | --- |
-| `SingBoxRoutingMode.proxyAll` (default) | through the proxy | "everything via VPN", optionally `bypassCountries: ['ru']` for "everything except Russian sites" |
-| `SingBoxRoutingMode.proxyListed` | directly, resolved by the direct DNS server | "only blocked sites via VPN" with `blockedInCountries` / `proxyDomains` / `proxySubnets` |
-
-```dart
-// Only sites blocked in Russia (and example.org) use the VPN.
 await singBox.setRoutingMode(SingBoxRoutingMode.proxyListed);
-await singBox.updateRoutingRules(
-  (r) => r.copyWith(blockedInCountries: ['ru']),
-);
-await singBox.addProxyDomain('example.org');
-await singBox.addProxySubnet('203.0.113.0/24');
+await singBox.updateRoutingRules((r) => r.copyWith(blockedInCountries: ['ru']));
+await singBox.setCustomRules([ … ]);
 ```
 
-`blockedInCountries` supports `ru` (domains and IP ranges blocked in Russia
-from [runetfreedom/russia-v2ray-rules-dat](https://github.com/runetfreedom/russia-v2ray-rules-dat))
-and `cn` (sites outside mainland China). `bypassCountries: ['ru']` also
-connects the sites that only work from inside Russia directly.
+Two modes (everything via the VPN, or only listed resources), app / domain /
+subnet lists, countries, custom rules, rule-sets, DNS and IP version:
+[Routing](doc/topics/routing.md).
 
-Rules are evaluated in this order: blocked apps, domains and ads → QUIC /
-BitTorrent → Clash modes → custom rules → proxy lists → LAN → bypass lists →
-the mode. A proxied list wins over a bypassed one: a blocked site on a
-Russian IP address still uses the VPN when Russian sites are bypassed.
-
-**Custom rules** (`SingBoxRoutingRule`) are evaluated in list order before
-the presets. Destination conditions (domains, suffixes, keywords, regexes,
-IP CIDRs, rule-sets) are alternatives; ports, apps, network and protocols
-must match as well. Invalid entries are dropped, and a rule whose condition
-has no valid entry left is skipped rather than matching too much.
+### Ping & tests
 
 ```dart
-await singBox.setCustomRules([
-  const SingBoxRoutingRule(
-    action: SingBoxRuleAction.direct,
-    domainSuffixes: ['corp.example.com'],
-    ipCidrs: ['10.20.0.0/16'],
-  ),
-  const SingBoxRoutingRule(
-    action: SingBoxRuleAction.proxy,
-    ruleSets: ['geosite-youtube', 'https://example.com/my-list.srs'],
-  ),
-  const SingBoxRoutingRule(
-    action: SingBoxRuleAction.block,
-    ports: ['25', '6881-6889'],
-    network: SingBoxRuleNetwork.tcp,
-  ),
-]);
+final ping = await singBox.pingCurrentServer();                 // SingBoxPingResult
+singBox.pingServers(servers, concurrency: 8).listen((r) { … });
 
-final json = await singBox.exportRoutingRules(); // backup / share
-await singBox.importRoutingRules(json);
+final speed = await singBox.testSpeed();
+await for (final r in singBox.runStunTest()) { … }
 ```
 
-Rule-sets are SagerNet geosite / geoip tags (`geosite-youtube`, `geoip-us`,
-see `SingBoxRuleSets`) or `https://` URLs of binary (`.srs`) or source
-(`.json`) rule-sets. Protocol conditions (`quic`, `bittorrent`, `stun`, …)
-need sniffing (`SingBoxConfigOptions.sniff`, on by default).
+Latency by HTTP `HEAD` / `GET`, TCP handshake or ICMP (also while
+disconnected and for UDP protocols), speed test, network quality and STUN
+NAT type: [Ping & tests](doc/topics/ping-tests.md).
 
-**Rule-set downloads.** sing-box aborts the start when it cannot download a
-remote rule-set the first time. So the plugin downloads the rule-sets
-itself into the working directory (trying jsDelivr mirrors when GitHub is
-unreachable), and generated configs read local files. If a rule-set cannot
-be downloaded, the rules that need it are left out and the VPN still
-starts. Outdated files (`SingBoxConfigOptions.ruleSetUpdateInterval`) are
-refreshed in the background on connect and on app start, and a running
-tunnel picks them up by itself.
+### Settings
 
 ```dart
-for (final ruleSet in await singBox.getRuleSets()) {
-  print('${ruleSet.tag}: ${ruleSet.lastError ?? ruleSet.updatedAt}');
-}
-await singBox.updateRuleSets(force: true); // download again now
-singBox.manageRuleSets = false; // let sing-box download remote rule-sets
+await singBox.saveSettings(const SingBoxSettings(
+  autoConnectOnStart: true,
+  killSwitch: true,
+));
+await singBox.updateSetting(SingBoxSettings.keyMemoryLimitMb, 300);
 ```
 
-**IP version** (`SingBoxRoutingRules.ipVersion`):
+Settings, OOM protection, generated-config options (TUN, DNS, clash modes),
+proxy-only mode and the local / system proxy: [Settings](doc/topics/settings.md).
 
-| Value | Effect |
-| --- | --- |
-| `SingBoxIpVersion.dual` (default) | IPv4 and IPv6; the preferred family is `SingBoxDnsOptions.strategy` (IPv4 first by default) |
-| `SingBoxIpVersion.ipv4` | Names resolve to IPv4 only (`ipv4_only`) and IPv6 connections that would go through the proxy are rejected, so apps fall back to IPv4 at once. The TUN keeps its IPv6 address, so IPv6 traffic does not leak outside the VPN. Use it when the server or the network has no working IPv6. |
-| `SingBoxIpVersion.ipv6` | Names resolve to IPv6 only (`ipv6_only`); sites without IPv6 cannot be opened by name, IPv4 addresses still work |
+### Errors
 
-For user supplied configurations `dual` changes nothing; the other values
-set `dns.strategy` and (IPv4 only) append the IPv6 reject rule after the
-config's own rules.
+Every failure is a `SingBoxException` with a `code` — `SingBoxConfigException`,
+`SingBoxPermissionException`, `SingBoxStartException`, … — carrying the exact
+sing-box error message. Runtime failures stop the tunnel and are reported in
+`SingBoxConnectionState.error`. The full table and the observer hooks
+(Talker): [Errors](doc/topics/errors.md).
 
-### Configuration options
-
-`SingBox.configOptions` controls generated configs:
-
-```dart
-SingBox.instance.configOptions = const SingBoxConfigOptions(
-  logLevel: SingBoxConfigLogLevel.warn,
-  tun: SingBoxTunOptions(mtu: 9000, stack: SingBoxTunStack.mixed, enableIpv6: true),
-  dns: SingBoxDnsOptions(remote: 'https://1.1.1.1/dns-query', strategy: SingBoxDnsStrategy.preferIpv4),
-  urlTestInterval: Duration(minutes: 3),
-  enableClashModes: true,
-);
-```
-
-#### Proxy-only mode (Android)
-
-`inboundMode: SingBoxInboundMode.proxyOnly` generates a configuration without
-a TUN: no VPN and no VPN permission, only the local proxy (`localProxy`,
-default `127.0.0.1:2080`) that apps use through their proxy settings. The app
-declares the `specialUse` foreground service for it - see
-[doc/android.md](doc/android.md#proxy-only-mode-no-vpn). iOS cannot run the
-core without the VPN and throws `SingBoxUnsupportedException`.
-
-```dart
-SingBox.instance.configOptions = const SingBoxConfigOptions(
-  inboundMode: SingBoxInboundMode.proxyOnly,
-  localProxy: SingBoxLocalProxy(port: 2080),
-);
-await singBox.connectToActiveServer(); // no VPN permission dialog
-```
-
-#### Local proxy and system proxy
-
-`localProxy` adds a local HTTP + SOCKS5 proxy (sing-box `mixed` inbound) next
-to the TUN; with `systemProxy: true` the VPN also announces it as the system
-HTTP proxy (Android 10+, iOS). Apps that honour the system proxy (browsers,
-most HTTP clients) then reach it directly instead of through the TUN, which
-saves a round of packet processing; all other traffic still uses the TUN.
-
-```dart
-SingBox.instance.configOptions = const SingBoxConfigOptions(
-  localProxy: SingBoxLocalProxy(
-    port: 2080,                   // 127.0.0.1:2080, HTTP and SOCKS5
-    systemProxy: true,            // TUN platform.http_proxy
-    bypassDomains: ['example.com'],
-  ),
-);
-
-// While connected: the "System proxy" switch of the official clients.
-final status = await singBox.getSystemProxyStatus(); // available / enabled
-await singBox.setSystemProxyEnabled(false); // remembered on the device
-```
-
-The proxy has no authentication, so every app on the device can use it while
-the VPN runs. Android applies `setSystemProxyEnabled()` by reloading the
-tunnel; iOS updates the tunnel's network settings in place.
-
-Use `SingBoxConfigBuilder` directly to generate configs without connecting:
-
-```dart
-final builder = SingBoxConfigBuilder(options);
-final config = builder.build([SingBoxShareLink.parse(link).json], rules: rules);
-final patched = builder.apply(userConfig, rules: rules);
-```
-
-### Clash modes, connections, logs
+### Live data
 
 ```dart
 singBox.watchClashMode().listen((m) => print('${m.current} of ${m.modes}'));
@@ -655,94 +439,6 @@ await singBox.clearLogs();
 
 singBox.watchNotifications().listen((n) => print(n.title)); // core notifications
 ```
-
-### Settings
-
-```dart
-await singBox.saveSettings(const SingBoxSettings(
-  autoConnectOnStart: true,          // connect to the active server on app start
-  autoReconnectOnDisconnect: true,   // iOS: VPN On Demand
-  killSwitch: true,                  // iOS: includeAllNetworks
-  startOnBoot: true,                 // Android
-  quickSettingsTile: true,           // Android
-  allowBypass: false,                // Android: apps may bind to another network and leave the VPN
-));
-await singBox.updateSetting(SingBoxSettings.keyKillSwitch, false);
-await singBox.openVpnSettings();     // Android: Always-on VPN / Block connections without VPN
-await singBox.requestAddQuickSettingsTile(); // Android 13+
-```
-
-#### Memory limit (OOM killer)
-
-sing-box can watch its own memory and reset the network (close connections
-and free memory) before the system kills it. `oomKiller` and `memoryLimitMb`
-are applied when the tunnel starts - reconnect after changing them:
-
-```dart
-await singBox.updateSetting(
-  SingBoxSettings.keyOomKiller,
-  SingBoxOomKiller.reportOnly, // only write out-of-memory reports
-);
-await singBox.updateSetting(SingBoxSettings.keyMemoryLimitMb, 300);
-```
-
-| `SingBoxOomKiller` | Behaviour |
-| --- | --- |
-| `platformDefault` | iOS: `enabled` (the Network Extension is killed above ~50 MB). Android: `off`, like sing-box-for-android |
-| `off` | No monitoring, no Go memory limit |
-| `reportOnly` | Monitors and writes reports (`getCoreReports()`), never closes connections |
-| `enabled` | Monitors, resets the network at the limit and writes reports |
-
-`memoryLimitMb` (`0` = default) sets the limit; the Go garbage collector
-targets 80 % of it. Android without a limit reacts to low available system
-memory. iOS: the monitor of the extension always uses the system limit
-(50 MB), a different value only moves the garbage collector target.
-
-### Error handling
-
-Every failure is a `SingBoxException` with a `code`:
-
-| Exception | When |
-| --- | --- |
-| `SingBoxConfigException` | Invalid input or the config was rejected by sing-box (message = sing-box error) |
-| `SingBoxPermissionException` | VPN permission / profile not granted |
-| `SingBoxStartException` | The tunnel failed to start or stopped before it connected (message = sing-box error) |
-| `SingBoxTimeoutException` | `connect()` timed out while the tunnel was still connecting |
-| `SingBoxCancelledException` | A waiting `connect()` was superseded by `disconnect()` or another `connect()` |
-| `SingBoxServiceNotRunningException` | The operation needs a running tunnel |
-| `SingBoxUnsupportedException` | Not available on this platform |
-| `SingBoxNotInitializedException` | `initialize()` was not called |
-| `SingBoxSubscriptionException` | A subscription could not be downloaded or had no supported servers |
-
-Runtime failures that stop the tunnel are reported in
-`SingBoxConnectionState.error`.
-
-### Logging
-
-```dart
-class MyObserver extends SingBoxObserver {
-  @override
-  void error(String message, [Object? error, StackTrace? stackTrace]) =>
-      debugPrint('[sing_box] $message: $error');
-}
-
-SingBox.instance.setObserver(MyObserver());
-// or with Talker:
-SingBox.instance.setObserver(SingBoxTalkerObserver(talker));
-```
-
-### Testing your app
-
-`SingBoxPlatform.instance` can be replaced with a fake in unit tests:
-
-```dart
-class FakeSingBox extends SingBoxPlatform with MockPlatformInterfaceMixin { … }
-
-setUp(() => SingBoxPlatform.instance = FakeSingBox());
-```
-
-See `test/support/fake_platform.dart` in this repository for a complete
-in-memory implementation.
 
 ## Supported share links
 
@@ -962,3 +658,10 @@ The native code is partly adapted from the official sing-box clients, and the
 sing-box core (`libbox`) is GPL-3.0-or-later with an additional naming clause;
 see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). "sing-box" is the name of
 the SagerNet project; this plugin is not affiliated with it.
+
+## Support
+
+If `sing_box` saves you time, support its development ☕
+
+<!-- "Buy Me a Coffee"-style badge + link go here once the URL is provided -->
+[Your support link here — TODO: ask the user for the actual link/platform]
