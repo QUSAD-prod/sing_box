@@ -5,7 +5,9 @@ description: "Demonstrates how to use the sing_box plugin."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
 environment:
-  sdk: ^3.10.4
+  # The plugin's minimum: the example must also build and analyze on
+  # Flutter 3.29 / Dart 3.7.
+  sdk: ^3.7.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
