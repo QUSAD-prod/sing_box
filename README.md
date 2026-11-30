@@ -663,7 +663,5 @@ the SagerNet project; this plugin is not affiliated with it.
 
 ## Support
 
-If `sing_box` saves you time, support its development ☕
-
-<!-- "Buy Me a Coffee"-style badge + link go here once the URL is provided -->
-`TODO: ask the user for the actual support link/platform`
+Found a bug or need a feature? Open an issue at
+https://github.com/QUSAD-prod/sing_box/issues.
