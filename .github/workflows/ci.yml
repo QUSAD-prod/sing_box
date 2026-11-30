@@ -20,60 +20,26 @@ jobs:
         with:
           channel: stable
           cache: true
-      # The config tests run `sing-box check` on every generated config when
-      # SING_BOX_BIN points to the CLI of the libbox version in use.
-      - uses: actions/cache@v6
-        id: sing-box-cli
-        with:
-          path: ~/.cache/sing-box-cli
-          key: sing-box-cli-${{ hashFiles('LIBBOX_VERSION') }}
-      - uses: actions/setup-go@v7
-        if: steps.sing-box-cli.outputs.cache-hit != 'true'
-        with:
-          go-version: '1.25'
-          cache: false
-      - name: Build the sing-box CLI
-        if: steps.sing-box-cli.outputs.cache-hit != 'true'
-        run: |
-          version="$(tr -d '[:space:]' < LIBBOX_VERSION)"
-          mkdir -p ~/.cache/sing-box-cli
-          git clone --quiet --depth 1 --branch "v$version" https://github.com/SagerNet/sing-box.git "$RUNNER_TEMP/sing-box"
-          cd "$RUNNER_TEMP/sing-box"
-          go build -trimpath -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api \
-            -o ~/.cache/sing-box-cli/sing-box ./cmd/sing-box
-      - run: echo "SING_BOX_BIN=$HOME/.cache/sing-box-cli/sing-box" >> "$GITHUB_ENV"
-      # The sing-box-lx CLI of the LIBBOX_LX_VERSION: the lx config tests
-      # (`test/config/lx_links_test.dart`, round-robin groups, …) check every
-      # lx configuration only when SING_BOX_LX_BIN is set. The fork needs its
-      # replaced submodules; the tags mirror scripts/build_libbox.sh --core lx.
-      - uses: actions/cache@v6
-        id: sing-box-lx-cli
-        with:
-          path: ~/.cache/sing-box-lx-cli
-          key: sing-box-lx-cli-${{ hashFiles('LIBBOX_LX_VERSION') }}
-      - uses: actions/setup-go@v7
-        if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
-        with:
-          go-version: '1.25'
-          cache: false
-      - name: Build the sing-box-lx CLI
-        if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
-        run: |
-          version="$(tr -d '[:space:]' < LIBBOX_LX_VERSION)"
-          mkdir -p ~/.cache/sing-box-lx-cli
-          git clone --quiet --depth 1 --branch "v$version" https://github.com/Leadaxe/sing-box-lx.git "$RUNNER_TEMP/sing-box-lx"
-          cd "$RUNNER_TEMP/sing-box-lx"
-          git submodule update --init --quiet \
-            submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls
-          go build -trimpath \
-            -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_xhttp,with_awg,with_lx_command,with_lx_chain,with_lx_idle_suspend,with_trusttunnel \
-            -ldflags=-checklinkname=0 \
-            -o ~/.cache/sing-box-lx-cli/sing-box-lx ./cmd/sing-box
-      - run: echo "SING_BOX_LX_BIN=$HOME/.cache/sing-box-lx-cli/sing-box-lx" >> "$GITHUB_ENV"
+      # Builds both CLIs (cached) and exports SING_BOX_BIN / SING_BOX_LX_BIN:
+      # the config tests run `sing-box check` on every generated config.
+      - uses: ./.github/actions/prepare-sing-box-clis
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
       - run: flutter analyze
-      - run: flutter test --coverage
+      - run: flutter test
+      # Real sing-box-lx handshakes against local Xray and AmneziaWG servers
+      # (test/config/lx_servers_test.dart, opt-in via E2E_LX_SERVERS=1).
+      - name: lx handshakes against real Xray and AmneziaWG servers
+        run: |
+          curl -fsSL -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.9.9/Xray-linux-64.zip
+          unzip -q -o /tmp/xray.zip -d /tmp/xray xray geoip.dat geosite.dat
+          chmod +x /tmp/xray/xray
+          SING_BOX_BIN="$SING_BOX_BIN" SING_BOX_LX_BIN="$SING_BOX_LX_BIN" XRAY_BIN=/tmp/xray/xray \
+            example/integration_test/server/run_e2e_server.sh &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          sleep 2
+          E2E_LX_SERVERS=1 flutter test test/config/lx_servers_test.dart
       - run: flutter pub publish --dry-run
 
   # The native builds download libbox from the `libbox-v<version>` GitHub
@@ -158,6 +124,52 @@ jobs:
           SING_BOX_CORE: ${{ matrix.core }}
         run: flutter build ios --simulator --debug
 
+  # End-to-end tests on an Android emulator: the full VPN suite of the
+  # standard core plus the sing-box-lx suite against real Xray and AmneziaWG
+  # servers. The CLI caches are shared with the dart job.
+  e2e:
+    name: Android e2e (emulator)
+    runs-on: ubuntu-latest
+    needs: [dart, libbox]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: ./.github/actions/prepare-sing-box-clis
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            curl -fsSL -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.9.9/Xray-linux-64.zip
+            unzip -q -o /tmp/xray.zip -d /tmp/xray xray geoip.dat geosite.dat
+            chmod +x /tmp/xray/xray
+            export XRAY_BIN=/tmp/xray/xray
+            export ADB="$ANDROID_HOME/platform-tools/adb"
+            cd example/integration_test/server
+            ./run_e2e_server.sh &
+            SERVER_PID=$!
+            ./grant_vpn_consent.sh &
+            CONSENT_PID=$!
+            trap 'kill $SERVER_PID $CONSENT_PID 2>/dev/null || true' EXIT
+            cd "$GITHUB_WORKSPACE/example"
+            flutter test integration_test/vpn_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2
+            flutter test integration_test/permission_e2e_test.dart -d emulator-5554
+            SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2
+
   # Builds a fresh app made by the oldest supported Flutter (keep the version
   # in sync with `environment.flutter` in pubspec.yaml). Such apps use AGP 8
   # with the Kotlin Android plugin 1.8, minSdk 21, iOS 12 and CocoaPods unless
@@ -177,7 +189,7 @@ jobs:
           - target: ios-spm
             os: macos-latest
     env:
-      MIN_FLUTTER: '3.29.3'
+      MIN_FLUTTER: '3.29.0'
     steps:
       - uses: actions/checkout@v7
         with:
