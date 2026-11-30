@@ -12,7 +12,18 @@ topics:
   - proxy
   - sing-box
   - vless
-  - network
+  - shadowsocks
+screenshots:
+  - description: Home screen with the connection status and the Connect button
+    path: example/screenshots/home.png
+  - description: Server profiles and subscriptions
+    path: example/screenshots/servers.png
+  - description: Routing rules of the VPN
+    path: example/screenshots/routing.png
+  - description: Logs of the sing-box core
+    path: example/screenshots/logs.png
+  - description: Settings and tools (memory limit, proxy-only, NAT test)
+    path: example/screenshots/tools.png
 
 environment:
   sdk: ^3.7.0
