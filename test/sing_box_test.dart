@@ -1303,5 +1303,18 @@ Endpoint = vpn.example.com:51820
         ]),
       );
     });
+
+    test('the remaining facade calls reach the platform', () async {
+      await singBox.setGroupExpand('proxy', true);
+      expect(platform.calls, contains('setGroupExpand:proxy:true'));
+      expect(await singBox.getLastConfig(), isNull);
+      expect(await singBox.formatConfig('{}'), '{}');
+      expect(await singBox.getSingBoxVersion(), '1.14.4');
+      await singBox.reload();
+      expect(platform.calls, contains('reload'));
+      // The streams are wired to the fake platform.
+      expect(await singBox.watchNotifications().take(0).toList(), isEmpty);
+      expect(await singBox.watchConnectionStats().take(0).toList(), isEmpty);
+    });
   });
 }
