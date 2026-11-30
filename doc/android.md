@@ -165,6 +165,11 @@ await SingBox.instance.initialize(const SingBoxOptions(
 * Closing the app (Back, swiping it away from Recents) keeps the VPN
   running; when the app is opened again `initialize()` reports the running
   tunnel as `connected`.
+* The service is sticky: when the system kills the process to reclaim
+  memory, the VPN comes back with the last configuration. A *crash* of the
+  process is not auto-restarted (Android suppresses sticky restarts after
+  crashes); the tunnel then returns via Always-on VPN, the next app launch,
+  or boot.
 * Configurations with `wifi_ssid` / `wifi_bssid` rules need location
   permissions to read the Wi-Fi name; after a boot or Always-on start (no
   visible Activity) Android only grants that with background location access.
