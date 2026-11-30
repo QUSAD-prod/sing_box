@@ -135,7 +135,11 @@ open class SingBoxVpnService : VpnService(), CommandServerHandler {
          */
         internal fun requestPendingStop(context: Context) {
             pendingStop = true
-            ServiceSettings(context).wasRunning = false
+            // Disk I/O: this runs on the plugin's main scope, so write
+            // off the main thread.
+            scope.launch(Dispatchers.IO) {
+                runCatching { ServiceSettings(context).wasRunning = false }
+            }
             ServiceState.update { it.copy(status = ServiceStatus.Stopped, startedAt = null) }
         }
 
@@ -206,7 +210,11 @@ open class SingBoxVpnService : VpnService(), CommandServerHandler {
             // (always-on VPN: action android.net.VpnService, sticky restart: null intent).
             requestStart()
         }
-        return START_NOT_STICKY
+        // Sticky: when the system kills the service process (memory pressure,
+        // ANR) the tunnel must come back with a null intent, otherwise the
+        // user silently loses the VPN. A deliberate stop calls stopSelf(),
+        // which is not restarted.
+        return START_STICKY
     }
 
     override fun onRevoke() {
@@ -224,8 +232,10 @@ open class SingBoxVpnService : VpnService(), CommandServerHandler {
             commandServer = null
             val fd = tunFd
             tunFd = null
+            val notification = this.notification
             scope.launch(Dispatchers.IO) {
                 runCatching { fd?.close() }
+                notification.close()
                 DefaultNetworkMonitor.stop(DefaultNetworkMonitor.OWNER_VPN)
                 server?.let {
                     runCatching { it.closeService() }

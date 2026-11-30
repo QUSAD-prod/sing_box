@@ -83,8 +83,10 @@ internal abstract class CommandSession(
     /// `addCommand(command)` (sing-box-lx sets `dnsIncludeAnswers`).
     protected open fun configureOptions(options: CommandClientOptions) {}
 
-    private fun receiveDnsQuery(query: Map<String, Any?>?) {
-        if (synchronized(lock) { job != null }) {
+    private fun receiveDnsQuery(epoch: Long, query: Map<String, Any?>?) {
+        // Same staleness rule as the other callbacks: events of a superseded
+        // connection are dropped (see the class documentation).
+        if (synchronized(lock) { this.epoch == epoch && job != null }) {
             runCatching { onDnsQuery(query) }.onFailure {
                 Log.w(TAG, "command $command dns query handler", it)
             }
@@ -150,7 +152,7 @@ internal abstract class CommandSession(
     private inner class Handler(
         private val epoch: Long,
         private val disconnected: Channel<Unit>,
-    ) : CoreCommandClientHandler(::receiveDnsQuery) {
+    ) : CoreCommandClientHandler({ query -> receiveDnsQuery(epoch, query) }) {
         private inline fun ifActive(block: () -> Unit) {
             if (isActive(epoch)) runCatching(block).onFailure { Log.w(TAG, "command $command handler", it) }
         }

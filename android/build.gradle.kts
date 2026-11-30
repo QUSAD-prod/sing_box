@@ -13,22 +13,11 @@ import java.util.zip.ZipFile
 group = "com.qusadprod.sing_box"
 version = "1.1.0"
 
-// The oldest supported versions (the Flutter 3.29 app template). In an app
-// build the app's own, usually newer, Android and Kotlin Gradle plugins are
-// used; a newer version here would not resolve with an older Gradle.
-buildscript {
-    val kotlinVersion = "1.8.22"
-    repositories {
-        google()
-        mavenCentral()
-    }
-
-    dependencies {
-        classpath("com.android.tools.build:gradle:8.7.0")
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
-    }
-}
-
+// In an app build the app's own Android and Kotlin Gradle plugins are used
+// (the module is compiled with the root classpath), so no `buildscript`
+// block here: declaring own plugin versions mixes two Kotlin/AGP versions
+// in one build. For AGP 9 built-in Kotlin the `kotlin` extension already
+// exists and no plugin is applied.
 allprojects {
     repositories {
         google()
@@ -278,7 +267,9 @@ class LibboxResolver(
                     if (entry.isDirectory) continue
                     val name = entry.name
                     val keep = name == "classes.jar" || (name.startsWith("jni/") && name.endsWith(".so"))
-                    if (!keep || name.contains("..")) continue
+                    // Absolute or parent-relative entries must never escape
+                    // the extraction directory.
+                    if (!keep || name.contains("..") || name.startsWith("/") || name.contains(":")) continue
                     val out = File(tmp, name)
                     out.parentFile.mkdirs()
                     zip.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }

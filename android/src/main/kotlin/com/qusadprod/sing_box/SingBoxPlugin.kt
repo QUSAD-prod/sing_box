@@ -49,6 +49,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 import io.nekohasekai.libbox.CommandClient
 import io.nekohasekai.libbox.Libbox
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -255,6 +256,8 @@ class SingBoxPlugin :
         scope.launch {
             try {
                 result.success(block())
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: SingBoxError) {
                 result.error(e.code, e.message, null)
             } catch (e: Exception) {
@@ -554,11 +557,17 @@ class SingBoxPlugin :
     private fun commandResult(result: MethodChannel.Result, block: (CommandClient) -> Any?) = respond(result) {
         if (!ServiceState.isRunning) throw SingBoxError.notRunning()
         io {
+            val client = Libbox.newStandaloneCommandClient()
             try {
-                // Standalone clients close their connection after every call.
-                block(Libbox.newStandaloneCommandClient())
+                block(client)
+            } catch (e: SingBoxError) {
+                throw e
             } catch (e: Exception) {
                 throw SingBoxError(SingBoxError.COMMAND_FAILED, e.libboxMessage)
+            } finally {
+                // Deterministically release the connection instead of
+                // relying on the binding's finalizer.
+                runCatching { client.disconnect() }
             }
         }
     }

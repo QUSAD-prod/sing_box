@@ -69,8 +69,14 @@ internal object NativePing {
                 try {
                     Os.getpeername(fd)
                 } catch (notConnected: ErrnoException) {
-                    // A read reports the pending error of the failed connect (SO_ERROR).
-                    Os.read(fd, ByteArray(1), 0, 1)
+                    // A read reports the pending error of the failed connect
+                    // (SO_ERROR, e.g. ECONNREFUSED); prefer it over the
+                    // generic ENOTCONN of getpeername.
+                    try {
+                        Os.read(fd, ByteArray(1), 0, 1)
+                    } catch (realError: ErrnoException) {
+                        throw realError
+                    }
                     throw notConnected
                 }
             }
