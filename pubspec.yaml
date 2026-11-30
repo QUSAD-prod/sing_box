@@ -38,7 +38,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+  # ^5.0.0 keeps the development toolchain working on the minimum supported
+  # Flutter (3.29); ^6.0.0 needs a much newer SDK.
+  flutter_lints: ^5.0.0
 
 flutter:
   plugin:
