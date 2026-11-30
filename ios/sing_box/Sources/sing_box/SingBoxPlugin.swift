@@ -35,6 +35,7 @@ public class SingBoxPlugin: NSObject, FlutterPlugin {
         }
         eventChannels.removeAll()
         commandStreams.removeAll()
+        dnsQueryStreams.removeAll()
         DispatchQueue.global(qos: .utility).async {
             ProbeCore.shared.stop()
         }

@@ -40,6 +40,10 @@ final class TunnelController {
     let paths: SingBoxPaths
     private(set) var manager: NETunnelProviderManager?
     private(set) var lastError: String?
+
+    /// Bumped on every start: async error collection must not resurrect a
+    /// stale error after a newer start (see [collectDisconnectError]).
+    private var startGeneration: UInt64 = 0
     private var lastStatus: NEVPNStatus = .invalid
     private var observers: [NSObjectProtocol] = []
     private var listeners: [UUID: (TunnelState) -> Void] = [:]
@@ -215,11 +219,16 @@ final class TunnelController {
         guard !userStopped, #available(iOS 16.0, *), let connection = manager?.connection else {
             return
         }
+        let generation = startGeneration
         Task { @MainActor in
             do {
                 try await connection.fetchLastDisconnectError()
             } catch {
                 let nsError = error as NSError
+                // A newer start cleared the error meanwhile: drop the stale one.
+                guard generation == self.startGeneration, self.lastStatus == .disconnected else {
+                    return
+                }
                 // Ignore "no error" style results.
                 if nsError.domain == NEVPNConnectionErrorDomain || !nsError.localizedDescription.isEmpty {
                     if let message = self.paths.readLastError() {
@@ -428,6 +437,7 @@ final class TunnelController {
 
         lastError = nil
         stopRequested = false
+        startGeneration &+= 1
         paths.writeLastError(nil)
         do {
             try manager.connection.startVPNTunnel(options: [
@@ -548,14 +558,27 @@ final class TunnelController {
             throw PluginError.serviceNotRunning()
         }
         let message = try JSONSerialization.data(withJSONObject: object)
-        return try await withCheckedThrowingContinuation { continuation in
-            do {
-                try session.sendProviderMessage(message) { response in
-                    continuation.resume(returning: response)
+        // A frozen extension must not hang the caller forever: race the
+        // provider reply against a timeout.
+        return try await withThrowingTaskGroup(of: Data?.self) { group in
+            group.addTask {
+                try await withCheckedThrowingContinuation { continuation in
+                    do {
+                        try session.sendProviderMessage(message) { response in
+                            continuation.resume(returning: response)
+                        }
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
                 }
-            } catch {
-                continuation.resume(throwing: error)
             }
+            group.addTask {
+                try await Task.sleep(nanoseconds: 15_000_000_000)
+                throw PluginError.serviceNotRunning("The tunnel did not answer within 15 s")
+            }
+            let result = try await group.next() ?? Data?.none
+            group.cancelAll()
+            return result
         }
     }
 }

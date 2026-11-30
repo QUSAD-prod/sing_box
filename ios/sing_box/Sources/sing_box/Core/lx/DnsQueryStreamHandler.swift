@@ -115,6 +115,7 @@ final class DnsQueryStreamHandler: NSObject, FlutterStreamHandler {
                 self.connecting = false
                 if failure != nil {
                     self.connected = false
+                    try? client.disconnect()
                     self.client = nil
                     self.scheduleRetry()
                 }
