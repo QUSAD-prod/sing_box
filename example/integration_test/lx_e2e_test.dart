@@ -4,7 +4,6 @@
 // and keep `integration_test/server/grant_vpn_consent.sh` running:
 //
 //   SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart --dart-define=E2E_HOST=10.0.2.2
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show min;
@@ -87,11 +86,12 @@ void main() {
     }
   });
 
-  testWidgets('round-robin rotates the pool of several servers', (tester) async {
-    final links = lxServerLinks(host)
-        .values
-        .where((l) => l.contains('://'))
-        .toList();
+  testWidgets('round-robin rotates the pool of several servers', (
+    tester,
+  ) async {
+    final links = lxServerLinks(
+      host,
+    ).values.where((l) => l.contains('://')).toList();
     final servers = await singBox.importServerConfigs(links.join('\n'));
     try {
       await SingBoxExtended.instance.connectToServers(
@@ -139,10 +139,9 @@ void main() {
   });
 
   testWidgets('the DNS query stream emits while connected', (tester) async {
-    final firstQuery = SingBoxExtended.instance
-        .watchDnsQueries()
-        .first
-        .timeout(const Duration(seconds: 20));
+    final firstQuery = SingBoxExtended.instance.watchDnsQueries().first.timeout(
+      const Duration(seconds: 20),
+    );
     await singBox.connect(lxServerLinks(host).values.first);
     expect(singBox.isConnected, isTrue);
     // The lookup goes through the tunnel's hijacked DNS and is recorded by
