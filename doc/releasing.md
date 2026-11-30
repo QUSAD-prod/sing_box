@@ -55,10 +55,12 @@ git grep -n -E "version: |s.version|^version = |sing_box: \^" -- pubspec.yaml io
 Run everything on the release commit. CONTRIBUTING.md explains each suite.
 
 ```bash
-# Static checks and unit tests (configs validated with the real sing-box CLI)
+# Static checks and unit tests. Configs are validated with the real sing-box
+# CLI; the lx configurations are only checked when SING_BOX_LX_BIN is set
+# (build it with scripts/build_libbox.sh --core lx tags, see CONTRIBUTING.md).
 dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
 flutter analyze && (cd example && flutter analyze)
-SING_BOX_BIN=/path/to/sing-box flutter test        # 0 skipped
+SING_BOX_BIN=/path/to/sing-box SING_BOX_LX_BIN=/path/to/sing-box-lx flutter test
 flutter pub publish --dry-run                       # 0 warnings
 
 # pub.dev score (160/160 expected once the release commit is on main)

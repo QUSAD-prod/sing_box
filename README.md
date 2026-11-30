@@ -639,10 +639,12 @@ features. `--core lx` builds the sing-box-lx core (version from
 
 ## Contributing
 
-Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
-describes the development setup, the test suites (unit tests validated with
-the real sing-box CLI, Android emulator end-to-end tests, the iOS simulator
-smoke test) and [how releases are made](doc/releasing.md).
+Bug reports and pull requests are welcome.
+[CONTRIBUTING.md](https://github.com/QUSAD-prod/sing_box/blob/main/CONTRIBUTING.md)
+describes the development setup and the test suites (unit tests validated
+with the real sing-box CLI, Android emulator end-to-end tests, the iOS
+simulator smoke test) and
+[how releases are made](https://github.com/QUSAD-prod/sing_box/blob/main/doc/releasing.md).
 
 ## License
 
@@ -664,4 +666,4 @@ the SagerNet project; this plugin is not affiliated with it.
 If `sing_box` saves you time, support its development ☕
 
 <!-- "Buy Me a Coffee"-style badge + link go here once the URL is provided -->
-[Your support link here — TODO: ask the user for the actual link/platform]
+`TODO: ask the user for the actual support link/platform`

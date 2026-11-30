@@ -56,10 +56,12 @@ git grep -n -E "version: |s.version|^version = |sing_box: \^" -- pubspec.yaml io
 CONTRIBUTING.md.
 
 ```bash
-# Статика и unit-тесты (конфиги проверяются настоящим sing-box CLI)
+# Статика и unit-тесты. Конфиги проверяются настоящим sing-box CLI;
+# lx-конфиги проверяются только при заданном SING_BOX_LX_BIN (собери его с
+# тегами scripts/build_libbox.sh --core lx, см. CONTRIBUTING.md).
 dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
 flutter analyze && (cd example && flutter analyze)
-SING_BOX_BIN=/путь/к/sing-box flutter test         # 0 skipped
+SING_BOX_BIN=/путь/к/sing-box SING_BOX_LX_BIN=/путь/к/sing-box-lx flutter test
 flutter pub publish --dry-run                       # 0 warnings
 
 # Оценка pub.dev (160/160, когда релизный коммит уже в main)

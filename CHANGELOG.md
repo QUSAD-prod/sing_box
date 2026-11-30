@@ -44,7 +44,9 @@
   `SingBoxUnsupportedException` on the standard core.
 - Subscriptions by URL: `addSubscription()`, `updateSubscription()`,
   `updateSubscriptions(onlyStale:)`, `editSubscription()`,
-  `removeSubscription()`, `getSubscriptions()`, `watchSubscriptions()`.
+  `removeSubscription()`, `getSubscriptions()`, `watchSubscriptions()`;
+  a configurable `subscriptionUserAgent` (default `sing-box/<version>`) and
+  `subscriptionTimeout` (default 30 s) on `SingBox`.
   `SingBoxSubscription` keeps the provider metadata from the response
   headers (`subscription-userinfo` traffic and expiry, `profile-title`,
   `profile-update-interval`, `profile-web-page-url`, `support-url`,
