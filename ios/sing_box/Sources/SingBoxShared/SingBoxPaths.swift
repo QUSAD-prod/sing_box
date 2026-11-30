@@ -71,9 +71,28 @@ public struct SingBoxPaths {
         baseDirectory.appendingPathComponent("command.sock", isDirectory: false)
     }
 
-    /// Shared `UserDefaults` of the app group (falls back to `.standard`).
+    /// Shared `UserDefaults` of the app group (falls back to `.standard` when
+    /// the group is unavailable; a warning is logged once per process then).
     public var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroup) ?? .standard
+        if !isAppGroupContainer {
+            Self.logDefaultsFallbackOnce(appGroup: appGroup)
+        }
+        return UserDefaults(suiteName: appGroup) ?? .standard
+    }
+
+    private static let defaultsLock = NSLock()
+    private static var defaultsFallbackLogged = false
+
+    private static func logDefaultsFallbackOnce(appGroup: String) {
+        defaultsLock.lock()
+        defer { defaultsLock.unlock() }
+        guard !defaultsFallbackLogged else { return }
+        defaultsFallbackLogged = true
+        logger.error("""
+        sing_box: shared UserDefaults for "\(appGroup, privacy: .public)" are not available; \
+        settings are stored privately and the tunnel extension will not see them. \
+        Fix the App Groups entitlement (same team, both targets).
+        """)
     }
 
     public func createDirectories() throws {

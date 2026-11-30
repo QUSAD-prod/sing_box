@@ -82,7 +82,9 @@ Then the lifecycle scenarios with `lib/e2e_harness.dart`
 ([doc/android.md](android.md#checking-the-lifecycle-on-a-device)): Back /
 swipe from Recents while connected, Quick Settings tile, boot start, app update
 while connected, Always-on VPN with *Block connections without VPN* (no Stop
-action).
+action). Record the results in the
+[Release checklist](https://github.com/QUSAD-prod/sing_box/issues/new?template=release-checklist.md)
+issue template.
 
 iOS:
 

@@ -376,5 +376,10 @@ dependencies {
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    // Robolectric runs on JUnit 4; the vintage engine bridges it into the
+    // JUnit 5 platform configured above.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.13.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

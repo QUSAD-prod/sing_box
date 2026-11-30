@@ -82,6 +82,10 @@ jobs:
         env:
           SING_BOX_CORE: ${{ matrix.core }}
         run: flutter build apk --debug
+      - name: Native unit tests
+        if: matrix.core == 'standard'
+        working-directory: example/android
+        run: ./gradlew :sing_box:testDebugUnitTest
 
   ios:
     name: Build example (iOS, ${{ matrix.mode }}, ${{ matrix.core }})
@@ -123,6 +127,19 @@ jobs:
         env:
           SING_BOX_CORE: ${{ matrix.core }}
         run: flutter build ios --simulator --debug
+      - name: The built framework links the expected core
+        working-directory: example
+        run: |
+          if [ "${{ matrix.core }}" = "lx" ]; then
+            expected="$(tr -d '[:space:]' < ../LIBBOX_LX_VERSION)"
+          else
+            expected="$(tr -d '[:space:]' < ../LIBBOX_VERSION)"
+          fi
+          binary="$(find build/ios/iphonesimulator/Runner.app -name Libbox -type f | head -1)"
+          grep -a -F -q "$expected" "$binary" || {
+            echo "Libbox $binary does not contain the version of the ${{ matrix.core }} core ($expected)" >&2
+            exit 1
+          }
 
   # End-to-end tests on an Android emulator: the full VPN suite of the
   # standard core plus the sing-box-lx suite against real Xray and AmneziaWG

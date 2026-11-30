@@ -9,7 +9,8 @@ name: Publish to pub.dev
 
 on:
   push:
-    tags: ['v[0-9]+\.[0-9]+\.[0-9]+*']
+    # A glob (not a regex): the verify job enforces tag == v<pubspec version>.
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
 
 jobs:
   verify:
