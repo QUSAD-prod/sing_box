@@ -97,7 +97,9 @@ flutter test integration_test/permission_e2e_test.dart -d emulator-5554
 ([doc/android.md](android.md#checking-the-lifecycle-on-a-device)): Back и
 смахивание из «Недавних» при подключении, плитка в шторке, старт после
 перезагрузки, обновление приложения при подключении, Always-on VPN с
-«Блокировать соединения без VPN» (кнопки Stop быть не должно).
+«Блокировать соединения без VPN» (кнопки Stop быть не должно). Результаты
+зафиксируй в issue-шаблоне
+[Release checklist](https://github.com/QUSAD-prod/sing_box/issues/new?template=release-checklist.md).
 
 iOS:
 

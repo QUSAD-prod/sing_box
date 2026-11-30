@@ -127,7 +127,7 @@ jobs:
         env:
           SING_BOX_CORE: ${{ matrix.core }}
         run: flutter build ios --simulator --debug
-      - name: The built framework links the expected core
+      - name: The built app links the expected core
         working-directory: example
         run: |
           if [ "${{ matrix.core }}" = "lx" ]; then
@@ -135,9 +135,9 @@ jobs:
           else
             expected="$(tr -d '[:space:]' < ../LIBBOX_VERSION)"
           fi
-          binary="$(find build/ios/iphonesimulator/Runner.app -name Libbox -type f | head -1)"
-          grep -a -F -q "$expected" "$binary" || {
-            echo "Libbox $binary does not contain the version of the ${{ matrix.core }} core ($expected)" >&2
+          # The Go code is linked statically into Runner/PacketTunnel.
+          grep -a -F -r -q "$expected" build/ios/iphonesimulator/Runner.app || {
+            echo "The built app does not contain the version of the ${{ matrix.core }} core ($expected)" >&2
             exit 1
           }
 
