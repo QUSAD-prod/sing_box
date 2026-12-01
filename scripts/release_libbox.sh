@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Prepares (and optionally publishes) the COMBINED libbox release: both cores
-# (sing-box and sing-box-lx) under ONE GitHub release whose tag encodes both
-# versions: libbox-for-<plugin version from pubspec.yaml>.
+# (sing-box and sing-box-lx) under ONE GitHub release whose tag follows the plugin
+# version: libbox-for-<plugin version from pubspec.yaml>.
 #
 # Usage:
 #   scripts/release_libbox.sh                    # update versions/checksums in the repo
@@ -25,7 +25,7 @@
 # released plugin version pins them, so an existing release is never
 # overwritten with different files unless `--force` is given (which breaks
 # the plugin versions pinning the old checksums - bump a libbox version
-# instead; the combined tag changes with either version).
+# instead; the combined tag follows the plugin version).
 
 set -euo pipefail
 

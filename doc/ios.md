@@ -7,7 +7,7 @@ of the iOS implementation.
 
 * A VPN on iOS runs in a **Packet Tunnel Network Extension**, a separate
   process with a memory limit of about 50 MB. The sing-box core (libbox
-  1.14.4) runs there in `SingBoxPacketTunnelProvider`, shipped by the plugin
+  1.14.7) runs there in `SingBoxPacketTunnelProvider`, shipped by the plugin
   as the `SingBoxTunnel` library: your extension only subclasses it, so
   updating the plugin updates the tunnel code too.
 * The app side (the Flutter plugin) manages a `NETunnelProviderManager`
@@ -184,7 +184,7 @@ its handler. Switching the core needs a clean build (`flutter clean` and
 module `Libbox`, and Xcode otherwise reuses the other core's precompiled
 module ("has been modified since the module file ... was built").
 
-The lx framework is ~5 % larger than the standard one (226 MB vs 214 MB
+The lx framework is ~7 % larger than the standard one (231 MB vs 216 MB
 unpacked, both architectures). On the simulator the app's memory with a
 running probe core is the same for both cores (~105 MB footprint); a
 running lx tunnel in the extension (50 MB limit) has not been measured on a

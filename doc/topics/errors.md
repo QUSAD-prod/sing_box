@@ -31,4 +31,4 @@ SingBox.instance.setObserver(MyObserver());
 SingBox.instance.setObserver(SingBoxTalkerObserver(talker));
 ```
 
-Back to the [README](../README.md) · [Connect](connect.md)
+Back to the [README](../../README.md) · [Connect](connect.md)

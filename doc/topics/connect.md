@@ -83,4 +83,4 @@ singBox.watchConnectionStats().listen((s) {
 await singBox.waitForStatus(SingBoxConnectionStatus.connected);
 ```
 
-Back to the [README](../README.md) · [Errors](errors.md)
+Back to the [README](../../README.md) · [Errors](errors.md)

@@ -122,4 +122,4 @@ For user supplied configurations `dual` changes nothing; the other values
 set `dns.strategy` and (IPv4 only) append the IPv6 reject rule after the
 config's own rules.
 
-Back to the [README](../README.md)
+Back to the [README](../../README.md)

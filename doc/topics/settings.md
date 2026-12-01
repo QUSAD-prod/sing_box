@@ -105,4 +105,4 @@ final config = builder.build([SingBoxShareLink.parse(link).json], rules: rules);
 final patched = builder.apply(userConfig, rules: rules);
 ```
 
-Back to the [README](../README.md)
+Back to the [README](../../README.md)

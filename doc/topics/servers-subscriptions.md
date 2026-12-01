@@ -91,4 +91,4 @@ With the sing-box-lx core, `SingBoxExtended.connectToServers(strategy:
 SingBoxGroupStrategy.roundRobin)` balances the connections over a rotating
 pool of profiles; see [sing-box-lx core](../README.md#sing-box-lx-core).
 
-Back to the [README](../README.md) · [Ping & tests](ping-tests.md)
+Back to the [README](../../README.md) · [Ping & tests](ping-tests.md)

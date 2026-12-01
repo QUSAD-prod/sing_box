@@ -59,6 +59,7 @@ releases and caches it.
 | `flutter test integration_test/smoke_test.dart -d <device>` | Platform smoke test without a VPN server (also on the iOS Simulator) |
 | `flutter test integration_test/vpn_e2e_test.dart -d emulator-5554` | End-to-end VPN tests against local sing-box servers (`integration_test/server/`) |
 | `flutter test integration_test/permission_e2e_test.dart -d emulator-5554` | Behaviour without the VPN permission |
+| `SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart -d emulator-5554` | End-to-end sing-box-lx tests against real Xray and AmneziaWG servers (build the app with the lx core) |
 
 `lib/e2e_harness.dart` is a minimal entry point for manual Android lifecycle
 checks (closing the app, Quick Settings tile, boot start, Always-on VPN); see

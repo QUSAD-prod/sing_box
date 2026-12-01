@@ -3,7 +3,7 @@
 [![pub package](https://img.shields.io/pub/v/sing_box.svg)](https://pub.dev/packages/sing_box)
 [![likes](https://img.shields.io/pub/likes/sing_box)](https://pub.dev/packages/sing_box/score)
 [![platform](https://img.shields.io/badge/platform-android%20%7C%20ios-blue)](#platform-support)
-[![sing-box](https://img.shields.io/badge/sing--box-1.14.4-informational)](https://github.com/SagerNet/sing-box)
+[![sing-box](https://img.shields.io/badge/sing--box-1.14.7-informational)](https://github.com/SagerNet/sing-box)
 [![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](#license)
 
 A Flutter VPN plugin powered by [sing-box](https://sing-box.sagernet.org), the
@@ -23,8 +23,8 @@ SingBox.instance.watchConnectionStats().listen((s) => print('↓ ${s.downloadSpe
 
 ## Protocol support
 
-The bundled core is **sing-box 1.14.4**. [sing-box-lx](#sing-box-lx-core) is a
-fork of the same version with client extras for current Xray and AmneziaWG
+The bundled core is **sing-box 1.14.7**. [sing-box-lx](#sing-box-lx-core) is a
+fork of sing-box 1.14.6 (version 1.14.6-lx.43) with client extras for current Xray and AmneziaWG
 servers; it supports everything the standard core supports.
 
 | Protocol / transport | sing-box core ¹ | sing-box-lx core ² |
@@ -506,8 +506,7 @@ Common options: `network` `ws` (`ws-opts`, early data, `v2ray-http-upgrade`),
 ## sing-box-lx core
 
 Instead of the official core an app can link
-[sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a fork of the same
-sing-box version with client extras for current Xray and AmneziaWG servers:
+[sing-box-lx](https://github.com/Leadaxe/sing-box-lx), a fork of sing-box 1.14.6 (version 1.14.6-lx.43) with client extras for current Xray and AmneziaWG servers:
 the XHTTP transport, AmneziaWG 2.0 / 3.x, MASQUE (Cloudflare WARP),
 TrustTunnel, the post-quantum VLESS `encryption` and REALITY key share,
 `chain` outbounds, round-robin balancing, DNS server groups and idle-suspend
@@ -561,7 +560,7 @@ yourself run `scripts/build_libbox.sh android apple --core lx --install`. The pl
 whole Android end-to-end suite passes on both cores; on iOS the simulator
 checks (no tunnel there) pass with both cores, with SwiftPM and CocoaPods. A
 running lx tunnel on an iPhone is not tested yet: the Network Extension has
-a ~50 MB memory limit and the lx core is ~5 % larger.
+a ~50 MB memory limit and the lx core is ~7 % larger.
 
 ## Building libbox yourself
 
