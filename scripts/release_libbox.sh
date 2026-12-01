@@ -2,7 +2,7 @@
 #
 # Prepares (and optionally publishes) the COMBINED libbox release: both cores
 # (sing-box and sing-box-lx) under ONE GitHub release whose tag encodes both
-# versions: libbox-v<LIBBOX_VERSION>-lx.<fork suffix of LIBBOX_LX_VERSION>.
+# versions: libbox-for-<plugin version from pubspec.yaml>.
 #
 # Usage:
 #   scripts/release_libbox.sh                    # update versions/checksums in the repo
@@ -49,7 +49,9 @@ log() { printf '\033[1;32m==> %s\033[0m\n' "$*"; }
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/LIBBOX_VERSION")"
 LX_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/LIBBOX_LX_VERSION")"
 [[ "$LX_VERSION" == *-lx.* ]] || die "LIBBOX_LX_VERSION must look like <version>-lx.<n>: $LX_VERSION"
-TAG="libbox-v$VERSION-lx.${LX_VERSION##*-lx.}"
+# One combined release per plugin version (the tag the maintainer publishes).
+PLUGIN_VERSION="$(sed -n -E 's/^version: *([^ ]+).*/\1/p' "$ROOT_DIR/pubspec.yaml")"
+TAG="libbox-for-$PLUGIN_VERSION"
 DOWNLOAD_BASE="https://github.com/$REPO/releases/download"
 
 AAR="$ROOT_DIR/build/libbox/libbox.aar"
@@ -59,6 +61,27 @@ LX_ZIP="$ROOT_DIR/build/libbox-lx/Libbox-lx.xcframework.zip"
 for asset in "$AAR" "$ZIP" "$LX_AAR" "$LX_ZIP"; do
   [[ -f "$asset" ]] || die "$asset not found, run scripts/build_libbox.sh for both cores first"
 done
+
+# Complete corresponding source of both cores (GPL-3.0): the exact tags the
+# binaries were built from, lx including its replaced submodules. Reuse the
+# build script's checkouts when present, otherwise fetch them.
+STD_SRC="$ROOT_DIR/build/libbox/src/sing-box-$VERSION"
+LX_SRC="$ROOT_DIR/build/libbox-lx/src/sing-box-$LX_VERSION"
+fetch_sources() {
+  local dir="$1" repo="$2" ver="$3" submods="$4"
+  if [[ ! -d "$dir/.git" ]]; then
+    log "Fetching sources v$ver"
+    git clone --quiet --depth 1 --branch "v$ver" "$repo" "$dir"
+    [[ -n "$submods" ]] && git -C "$dir" submodule update --init --quiet $submods
+  fi
+}
+fetch_sources "$STD_SRC" "https://github.com/SagerNet/sing-box.git" "$VERSION" ""
+fetch_sources "$LX_SRC" "https://github.com/Leadaxe/sing-box-lx.git" "$LX_VERSION" \
+  "submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls"
+STD_SRC_ARCHIVE="$ROOT_DIR/build/libbox/sing-box-$VERSION-src.tar.gz"
+LX_SRC_ARCHIVE="$ROOT_DIR/build/libbox-lx/sing-box-lx-$LX_VERSION-src.tar.gz"
+tar --exclude='.git' -czf "$STD_SRC_ARCHIVE" -C "$(dirname "$STD_SRC")" "$(basename "$STD_SRC")"
+tar --exclude='.git' -czf "$LX_SRC_ARCHIVE" -C "$(dirname "$LX_SRC")" "$(basename "$LX_SRC")"
 
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 AAR_SHA="$(sha "$AAR")"
@@ -123,15 +146,19 @@ NOTES="sing-box $VERSION and sing-box-lx $LX_VERSION native libraries for the si
 
 Built with scripts/build_libbox.sh from
 https://github.com/SagerNet/sing-box/tree/v$VERSION and
-https://github.com/Leadaxe/sing-box-lx/tree/v$LX_VERSION (GPL-3.0-or-later)."
+https://github.com/Leadaxe/sing-box-lx/tree/v$LX_VERSION (GPL-3.0-or-later).
+The complete corresponding source of each core is attached as
+sing-box-$VERSION-src.tar.gz and sing-box-lx-$LX_VERSION-src.tar.gz (lx includes
+its submodules)."
 
-ASSETS=("$AAR" "$ZIP" "$LX_AAR" "$LX_ZIP")
+ASSETS=("$AAR" "$ZIP" "$LX_AAR" "$LX_ZIP" "$STD_SRC_ARCHIVE" "$LX_SRC_ARCHIVE")
 if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
   PUBLISHED="$(mktemp -d)"
   trap 'rm -rf "$PUBLISHED"' EXIT
   gh release download "$TAG" --repo "$REPO" --dir "$PUBLISHED" \
     --pattern libbox.aar --pattern Libbox.xcframework.zip \
-    --pattern libbox-lx.aar --pattern Libbox-lx.xcframework.zip 2>/dev/null || true
+    --pattern libbox-lx.aar --pattern Libbox-lx.xcframework.zip \
+    --pattern '*-src.tar.gz' 2>/dev/null || true
   UPLOAD=()
   for asset in "${ASSETS[@]}"; do
     name="$(basename "$asset")"

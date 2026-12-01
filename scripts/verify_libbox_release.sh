@@ -2,7 +2,7 @@
 #
 # Checks that the libbox files the plugin downloads at build time are
 # published in the COMBINED release (both cores, tag
-# libbox-v<LIBBOX_VERSION>-lx.<fork suffix of LIBBOX_LX_VERSION>) and match
+# libbox-for-<plugin version>) and match
 # the pinned SHA-256 checksums:
 #   - libbox.aar / libbox-lx.aar  <- android/libbox.properties
 #     (baseUrl, fileName, sha256; lx.* keys)
@@ -57,7 +57,8 @@ Publish the libbox release first: scripts/release_libbox.sh --publish (doc/relea
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/LIBBOX_VERSION")"
 LX_VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/LIBBOX_LX_VERSION")"
 [[ "$LX_VERSION" == *-lx.* ]] || die "LIBBOX_LX_VERSION must look like <version>-lx.<n>: $LX_VERSION"
-TAG="libbox-v$VERSION-lx.${LX_VERSION##*-lx.}"
+PLUGIN_VERSION="$(sed -n -E 's/^version: *([^ ]+).*/\1/p' "$ROOT_DIR/pubspec.yaml")"
+TAG="libbox-for-$PLUGIN_VERSION"
 DOWNLOAD_BASE="https://github.com/QUSAD-prod/sing_box/releases/download"
 
 # verify_core <name> <properties key prefix> <Swift let suffix> <version file> <zip name>

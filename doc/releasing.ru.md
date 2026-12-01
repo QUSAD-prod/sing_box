@@ -2,11 +2,12 @@
 
 Релиз состоит максимум из двух частей:
 
-1. **Нативное ядро** — GitHub-релиз `libbox-v<LIBBOX_VERSION>` с файлами
-   `libbox.aar` и `Libbox.xcframework.zip`, и такой же для ядра sing-box-lx
-   (`libbox-v<LIBBOX_LX_VERSION>`). Каждая версия плагина скачивает их
-   при сборке и сверяет SHA-256, поэтому они должны существовать **до**
-   публикации плагина. Делается один раз на версию sing-box.
+1. **Нативное ядро** — объединённый GitHub-релиз `libbox-for-<версия плагина>`
+   с файлами `libbox.aar` / `Libbox.xcframework.zip` (sing-box) и `libbox-lx.aar` /
+   `Libbox-lx.xcframework.zip` (sing-box-lx) плюс source-архив каждого ядра.
+   Каждая версия плагина скачивает их при сборке и сверяет SHA-256, поэтому они
+   должны существовать **до** публикации плагина. Делается один раз на версию
+   плагина.
 2. **Плагин** — версия `x.y.z` из `pubspec.yaml`, публикуется на
    [pub.dev](https://pub.dev/packages/sing_box) автоматически пушем тега
    `vx.y.z` (или GitHub-релизом с этим тегом) либо вручную командой
@@ -117,7 +118,7 @@ flutter build ios --release --no-codesign
 
 ## 3. Релиз libbox
 
-Только если объединённого релиза `libbox-v<LIBBOX_VERSION>-lx.<n>` ещё нет
+Только если объединённого релиза `libbox-for-<версия плагина>` ещё нет
 (один релиз на оба ядра; тег кодирует обе версии). В нём должны лежать
 **ровно** те файлы, чьи SHA-256 закоммичены.
 
@@ -132,7 +133,7 @@ scripts/release_libbox.sh
 git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
 git commit -m "libbox <версия> + lx <lx-версия>"
 
-# Создать объединённый GitHub-релиз с четырьмя файлами (libbox.aar,
+# Создать объединённый GitHub-релиз с четырьмя бинарниками (libbox.aar,
 # Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 

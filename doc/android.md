@@ -279,7 +279,7 @@ once per machine:
 1. Gradle property `singBox.libboxAar` or environment variable
    `SING_BOX_LIBBOX_AAR` - a path to a local AAR;
 2. `android/libs/libbox.aar` inside the plugin directory;
-3. a download from the combined GitHub release `libbox-v<version>-lx.<n>`
+3. a download from the combined GitHub release `libbox-for-<plugin version>`
    (both cores; the lx AAR is `libbox-lx.aar`) into
    `~/.gradle/caches/sing_box/libbox/<version>/`, verified with the SHA-256
    from `android/libbox.properties`. Use `singBox.libboxBaseUrl` /

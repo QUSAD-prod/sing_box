@@ -2,11 +2,12 @@
 
 A release has up to two parts:
 
-1. **The native core** - the GitHub release `libbox-v<LIBBOX_VERSION>` with
-   `libbox.aar` and `Libbox.xcframework.zip`, and the same for the
-   sing-box-lx core (`libbox-v<LIBBOX_LX_VERSION>`). Every plugin version downloads
-   these files at build time and checks their SHA-256, so they must exist
-   *before* the plugin is published. Needed once per sing-box version.
+1. **The native core** - the combined GitHub release `libbox-for-<plugin version>`
+   with `libbox.aar` / `Libbox.xcframework.zip` (sing-box) and `libbox-lx.aar` /
+   `Libbox-lx.xcframework.zip` (sing-box-lx), plus the source archive of each
+   core. Every plugin version downloads these files at build time and checks
+   their SHA-256, so they must exist *before* the plugin is published. Needed
+   once per plugin version.
 2. **The plugin** - version `x.y.z` from `pubspec.yaml`, published to
    [pub.dev](https://pub.dev/packages/sing_box), either automatically by pushing
    the tag `vx.y.z` or manually with `flutter pub publish`.
@@ -102,7 +103,7 @@ kill switch settings, a reboot with On Demand enabled.
 
 ## 3. Publish the libbox release
 
-Only when the combined release `libbox-v<LIBBOX_VERSION>-lx.<n>` does not
+Only when the combined release `libbox-for-<plugin version>` does not
 exist yet (one release for both cores; the tag encodes both versions). The
 release must contain **exactly** the files whose SHA-256 is committed.
 
@@ -117,7 +118,7 @@ scripts/release_libbox.sh
 git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
 git commit -m "libbox <version> + lx <lx version>"
 
-# Create the combined GitHub release with the four files (libbox.aar,
+# Create the combined GitHub release with the four binaries (libbox.aar,
 # Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 

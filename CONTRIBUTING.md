@@ -35,7 +35,7 @@ together with both platform implementations and the Dart method channel.
 
 The plugin downloads `libbox.aar` / `Libbox.xcframework.zip` (lx:
 `libbox-lx.aar` / `Libbox-lx.xcframework.zip`) from the combined GitHub
-release `libbox-v<LIBBOX_VERSION>-lx.<n>` and verifies them with the SHA-256
+release `libbox-for-<plugin version>` and verifies them with the SHA-256
 pinned in `android/libbox.properties` and `ios/sing_box/Package.swift`. For
 development without that download, build and install local copies (git-ignored):
 

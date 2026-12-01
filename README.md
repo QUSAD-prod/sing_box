@@ -556,7 +556,7 @@ the route and DNS rules of the running core, and `watchDnsQueries()` a
 stream of every DNS resolution (server, records and the process that asked).
 
 Status: the lx libbox is published in the combined release
-`libbox-v1.14.7-lx.43` (one release with the standard core); to build it
+`libbox-for-1.1.0` (one release with the standard core); to build it
 yourself run `scripts/build_libbox.sh android apple --core lx --install`. The plugin's
 whole Android end-to-end suite passes on both cores; on iOS the simulator
 checks (no tunnel there) pass with both cores, with SwiftPM and CocoaPods. A

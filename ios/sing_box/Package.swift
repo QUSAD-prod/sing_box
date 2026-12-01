@@ -14,14 +14,14 @@ import PackageDescription
 // iOS libbox binary: `ios/libbox.rb` (CocoaPods) parses them, and the release
 // script rewrites them. Keep the `let name = "value"` format. The `Lx` pair is
 // the sing-box-lx core.
-let libboxVersion = "1.14.4"
-let libboxChecksum = "8bca7d8f5f8615df5d719a0e50fd2364d041cd2182ebda2d981d1e7494c71c40"
-let libboxLxVersion = "1.14.4-lx.25"
-let libboxLxChecksum = "6839dc8e1f7e5d98f10a8e5000c63145f5cbdd005a1099f5af20b520134cf345"
+let libboxVersion = "1.14.7"
+let libboxChecksum = "fdd73e7859ebd0eb92e64de0b587af727036b17b04c7aba7b61f6edd3f9eecf1"
+let libboxLxVersion = "1.14.6-lx.43"
+let libboxLxChecksum = "b7da71951be6dbce0f9ec3c51a4d70433bf61a50d064faedafc2e8cf4b704c9b"
 let libboxBaseURL = "https://github.com/QUSAD-prod/sing_box/releases/download"
 // Both cores live in ONE release whose tag encodes both versions; the lx
 // archive is named Libbox-lx.xcframework.zip (inside: Libbox.xcframework).
-let libboxReleaseTag = "libbox-v1.14.7-lx.43"
+let libboxReleaseTag = "libbox-for-1.1.0"
 
 // The core to link: `SING_BOX_CORE=lx` in the environment of the build
 // (`flutter build ios`, `xcodebuild`, or Xcode started from such a shell)

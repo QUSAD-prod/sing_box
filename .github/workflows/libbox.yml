@@ -11,7 +11,7 @@ name: libbox
 # To release: take the artifact (or a local build), copy the four archives to
 # build/libbox/ and build/libbox-lx/, commit the updated checksum files and
 # run `scripts/release_libbox.sh --publish` from that commit (one combined
-# release for both cores, tag libbox-v<version>-lx.<n>).
+# release for both cores, tag libbox-for-<plugin version>).
 
 on:
   workflow_dispatch:
