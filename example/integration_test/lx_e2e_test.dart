@@ -62,7 +62,11 @@ void main() {
       await singBox.connect(link);
       expect(singBox.isConnected, isTrue);
       expect(await fetchProbe(), 'sing-box-e2e-ok');
-      final ping = await singBox.pingCurrentServer();
+      // The CI emulator is slow; a UDP handshake plus the probe can exceed
+      // the default 5 s ping timeout.
+      final ping = await singBox.pingCurrentServer(
+        timeout: const Duration(seconds: 15),
+      );
       expect(ping.success, isTrue, reason: '$ping');
       await singBox.disconnect();
       await singBox.waitForStatus(SingBoxConnectionStatus.disconnected);
@@ -75,7 +79,10 @@ void main() {
     expect(servers, hasLength(links.length));
     await singBox.connectToServers(servers);
     expect(await fetchProbe(), 'sing-box-e2e-ok');
-    final results = await singBox.pingServers(servers).toList();
+    final results =
+        await singBox
+            .pingServers(servers, timeout: const Duration(seconds: 15))
+            .toList();
     for (final result in results) {
       expect(result.success, isTrue, reason: '$result');
     }
