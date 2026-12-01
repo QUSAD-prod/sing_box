@@ -23,7 +23,7 @@ trap 'status=$?; kill -- -$SERVER_PID -$CONSENT_PID -$LOGCAT_PID 2>/dev/null || 
   if [ "$status" -ne 0 ]; then
     echo "--- sing-box server log (tail) ---"; tail -n 200 /tmp/e2e_server.log
     echo "--- app logcat (tail) ---"
-    grep -a -E "sing_box|GoLog|flutter" /tmp/e2e_logcat.log | tail -n 300
+    grep -a -E "/(sing_box|GoLog|flutter|AndroidRuntime)\(" /tmp/e2e_logcat.log | tail -n 300
   fi' EXIT
 
 cd "$GITHUB_WORKSPACE/example"

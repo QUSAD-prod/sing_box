@@ -139,13 +139,26 @@ void main() {
 
   testWidgets('the DNS query stream emits while connected', (tester) async {
     final firstQuery = SingBoxExtended.instance.watchDnsQueries().first.timeout(
-      const Duration(seconds: 20),
+      const Duration(seconds: 30),
+    );
+    var settled = false;
+    firstQuery.then(
+      (_) => settled = true,
+      onError: (Object _) => settled = true,
     );
     await singBox.connect(lxServerLinks(host).values.first);
     expect(singBox.isConnected, isTrue);
-    // The lookup goes through the tunnel's hijacked DNS and is recorded by
-    // the core (the probe URL itself is an IP literal - no DNS there).
-    await InternetAddress.lookup('example.com');
+    // Unique subdomains: no resolver cache can answer them, so every lookup
+    // reaches the core's hijacked DNS (the probe URL itself is an IP literal -
+    // no DNS there). Keep looking up until the stream emits: the command
+    // subscription may attach a moment after connect.
+    for (var i = 0; i < 30 && !settled; i++) {
+      try {
+        await InternetAddress.lookup('e2e-$i.example.com');
+      } on SocketException {
+        // NXDOMAIN is fine: the query is still recorded by the core.
+      }
+    }
     final query = await firstQuery;
     expect(query.domain, isNotEmpty);
     await singBox.disconnect();
