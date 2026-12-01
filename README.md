@@ -188,12 +188,12 @@ Recommended:
 4. **Per-app routing** (`proxyApps`, `bypassApps`, `blockedApps`): on
    Android 11+ other apps are invisible unless you declare
    `QUERY_ALL_PACKAGES` or list them in `<queries>`; see
-   [doc/android.md](doc/android.md#per-app-routing-and-package-visibility).
+   [doc/android.md](https://github.com/QUSAD-prod/sing_box/blob/main/doc/android.md#per-app-routing-and-package-visibility).
 5. **Wi-Fi rules**: sing-box rules that match Wi-Fi SSID/BSSID need location
    permissions (`ACCESS_FINE_LOCATION`, and `ACCESS_BACKGROUND_LOCATION` on
    Android 10+), which the plugin intentionally does not declare.
 
-See [doc/android.md](doc/android.md) for details (Always-on VPN, Quick
+See [doc/android.md](https://github.com/QUSAD-prod/sing_box/blob/main/doc/android.md) for details (Always-on VPN, Quick
 Settings tile, ProGuard, offline builds, troubleshooting).
 
 </details>
@@ -232,7 +232,7 @@ teams), and VPN tunnels do not run in the iOS Simulator.
    `ios/Runner.xcodeproj/project.pbxproj`).
 4. Build as usual (`flutter build ios` / `flutter run`).
 
-The manual steps are described in [doc/ios.md](doc/ios.md#manual-setup).
+The manual steps are described in [doc/ios.md](https://github.com/QUSAD-prod/sing_box/blob/main/doc/ios.md#manual-setup).
 
 The defaults match these conventions (`group.<bundle id>` and
 `<bundle id>.PacketTunnel`); otherwise pass them explicitly:
@@ -248,7 +248,7 @@ await SingBox.instance.initialize(const SingBoxOptions(
 ```
 
 The example app contains a complete, working setup. See
-[doc/ios.md](doc/ios.md) for the manual setup, how the tunnel works,
+[doc/ios.md](https://github.com/QUSAD-prod/sing_box/blob/main/doc/ios.md) for the manual setup, how the tunnel works,
 troubleshooting and memory notes.
 
 </details>
@@ -294,7 +294,7 @@ StreamBuilder<SingBoxConnectionStatus>(
 
 ## Examples
 
-The [`example/`](example) directory contains a complete, working VPN client
+The [`example/`](https://github.com/QUSAD-prod/sing_box/tree/main/example) directory contains a complete, working VPN client
 that exercises most of the API:
 
 - **sing-box VPN** page — connect / disconnect, live status with error
@@ -313,7 +313,7 @@ cd example
 flutter run
 ```
 
-See [example/README.md](example/README.md) for a copy-pasteable quick start
+See [example/README.md](https://github.com/QUSAD-prod/sing_box/blob/main/example/README.md) for a copy-pasteable quick start
 and the test commands.
 
 ### Testing your app
@@ -332,7 +332,7 @@ in-memory implementation.
 ## Usage guide
 
 The API is summarized below; each topic has a detailed page in
-[doc/topics/](doc/topics/).
+[doc/topics/](https://github.com/QUSAD-prod/sing_box/tree/main/doc/topics/).
 
 ### Connect
 
@@ -352,7 +352,7 @@ await singBox.disconnect();
 ```
 
 Initialization, permissions, waiting semantics and status / statistics:
-[Connect](doc/topics/connect.md).
+[Connect](https://github.com/QUSAD-prod/sing_box/blob/main/doc/topics/connect.md).
 
 ### Servers & subscriptions
 
@@ -372,7 +372,7 @@ singBox.watchGroups().listen((groups) { … });                     // URL test 
 ```
 
 Server profiles, subscriptions (formats, `subscription-userinfo`, updates)
-and groups: [Servers & subscriptions](doc/topics/servers-subscriptions.md).
+and groups: [Servers & subscriptions](https://github.com/QUSAD-prod/sing_box/blob/main/doc/topics/servers-subscriptions.md).
 
 ### Routing
 
@@ -386,7 +386,7 @@ await singBox.setCustomRules([ … ]);
 
 Two modes (everything via the VPN, or only listed resources), app / domain /
 subnet lists, countries, custom rules, rule-sets, DNS and IP version:
-[Routing](doc/topics/routing.md).
+[Routing](https://github.com/QUSAD-prod/sing_box/blob/main/doc/topics/routing.md).
 
 ### Ping & tests
 
@@ -400,7 +400,7 @@ await for (final r in singBox.runStunTest()) { … }
 
 Latency by HTTP `HEAD` / `GET`, TCP handshake or ICMP (also while
 disconnected and for UDP protocols), speed test, network quality and STUN
-NAT type: [Ping & tests](doc/topics/ping-tests.md).
+NAT type: [Ping & tests](https://github.com/QUSAD-prod/sing_box/blob/main/doc/topics/ping-tests.md).
 
 ### Settings
 
@@ -412,8 +412,9 @@ await singBox.saveSettings(const SingBoxSettings(
 await singBox.updateSetting(SingBoxSettings.keyMemoryLimitMb, 300);
 ```
 
-Settings, OOM protection, generated-config options (TUN, DNS, clash modes),
-proxy-only mode and the local / system proxy: [Settings](doc/topics/settings.md).
+Settings, OOM protection, `allowBypass` (Android), generated-config options
+(TUN, DNS, clash modes), proxy-only mode and the local / system proxy:
+[Settings](https://github.com/QUSAD-prod/sing_box/blob/main/doc/topics/settings.md).
 
 ### Errors
 
@@ -421,7 +422,7 @@ Every failure is a `SingBoxException` with a `code` — `SingBoxConfigException`
 `SingBoxPermissionException`, `SingBoxStartException`, … — carrying the exact
 sing-box error message. Runtime failures stop the tunnel and are reported in
 `SingBoxConnectionState.error`. The full table and the observer hooks
-(Talker): [Errors](doc/topics/errors.md).
+(Talker): [Errors](https://github.com/QUSAD-prod/sing_box/blob/main/doc/topics/errors.md).
 
 ### Live data
 
@@ -439,6 +440,8 @@ await singBox.clearLogs();
 
 singBox.watchNotifications().listen((n) => print(n.title)); // core notifications
 ```
+
+Crash and OOM-killer reports of the core: `getCoreReports()` (both cores).
 
 ## Supported share links
 
@@ -672,12 +675,12 @@ Copyright (C) 2025-2026 QUSAD-prod.
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
-version ([LICENSE](LICENSE)). Versions up to 0.0.1 were released under the MIT
+version ([LICENSE](https://github.com/QUSAD-prod/sing_box/blob/main/LICENSE)). Versions up to 0.0.1 were released under the MIT
 License.
 
 The native code is partly adapted from the official sing-box clients, and the
 sing-box core (`libbox`) is GPL-3.0-or-later with an additional naming clause;
-see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). "sing-box" is the name of
+see [THIRD_PARTY_NOTICES.md](https://github.com/QUSAD-prod/sing_box/blob/main/THIRD_PARTY_NOTICES.md). "sing-box" is the name of
 the SagerNet project; this plugin is not affiliated with it.
 
 ## Support

@@ -152,12 +152,12 @@ with a local `Libbox.xcframework` in the plugin (see the platform guides).
 ## 4. Push the code
 
 ```bash
-git push origin 1.0.0                 # the release branch
+git push origin 1.1.0                 # the release branch
 ```
 
 Open a pull request into `main`, wait for CI (analysis, tests with the
 sing-box CLI, Android and iOS builds), then merge. If `main` has no other
-changes, a fast-forward also works: `git push origin 1.0.0:main`.
+changes, a fast-forward also works: `git push origin 1.1.0:main`.
 
 The release must be on `main` before publishing: pub.dev checks that the
 `repository` URL contains the same `pubspec.yaml`.
@@ -174,11 +174,11 @@ Choose **one** of the two ways for a version.
 
 ```bash
 git checkout main && git pull
-git tag -a v1.0.0 -m "sing_box 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "sing_box 1.1.0"
+git push origin v1.1.0
 ```
 
-or create a GitHub release with the new tag `v1.0.0` on `main` (*Releases ->
+or create a GitHub release with the new tag `v1.1.0` on `main` (*Releases ->
 Draft a new release*, paste the CHANGELOG section as notes). The
 `Publish to pub.dev` workflow then:
 
@@ -198,9 +198,9 @@ flutter pub publish                   # shows the file list, asks for confirmati
 ```
 
 The first time `flutter pub publish` opens a browser to sign in. With automated
-publishing enabled, do not push a `v1.0.0` tag afterwards (the workflow would
+publishing enabled, do not push a `v1.1.0` tag afterwards (the workflow would
 try to publish the same version and fail); create a tag with a different
-pattern if you want one, for example `release-1.0.0`.
+pattern if you want one, for example `release-1.1.0`.
 
 Published versions are immutable. A broken version can be *retracted* on the
 admin page within 7 days; the fix is always a new version.
@@ -213,17 +213,17 @@ admin page within 7 days; the fix is always a new version.
   download from the release:
   ```bash
   flutter create --platforms android,ios vpn_check && cd vpn_check
-  flutter pub add sing_box:^1.0.0
+  flutter pub add sing_box:^1.1.0
   flutter build apk --debug
   ```
-- Create the GitHub release `v1.0.0` with the CHANGELOG notes if you published
+- Create the GitHub release `v1.1.0` with the CHANGELOG notes if you published
   manually or only pushed a tag.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| Workflow: *Tag … does not match pubspec version* | Delete the tag (`git push origin :refs/tags/v1.0.0`), fix the version, tag again |
+| Workflow: *Tag … does not match pubspec version* | Delete the tag (`git push origin :refs/tags/v1.1.0`), fix the version, tag again |
 | Workflow: *libbox.aar is not downloadable* | Publish the libbox release (step 3) |
 | Workflow: pub.dev rejects the OIDC token | Automated publishing settings: repository, tag pattern `v{{version}}`, environment name |
 | *Version already exists* | Versions are immutable: bump the version |

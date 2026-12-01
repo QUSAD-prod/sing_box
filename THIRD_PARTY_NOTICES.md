@@ -33,7 +33,10 @@ round-robin balancing).
 - Source: https://github.com/Leadaxe/sing-box-lx (version pinned in
   `LIBBOX_LX_VERSION`; the fork tracks the upstream tags and adds its own
   extras each behind a build tag)
-- License: GNU General Public License v3.0 or later
+- License: GNU General Public License v3.0 or later, with the same additional
+  clause as upstream: *"no derivative work may use the name or imply
+  association with this application without prior consent"* - see
+  https://github.com/Leadaxe/sing-box-lx/blob/main/LICENSE
 - Usage: the same `libbox` library compiled with `gomobile` and the lx build
   tags (`scripts/build_libbox.sh --core lx`) into `libbox-lx.aar` (Android)
   and the lx `Libbox.xcframework` (iOS). The binaries are not part of the

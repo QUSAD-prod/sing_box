@@ -142,6 +142,17 @@
   silently never matching.
 - Android: `watchClashMode()` sometimes started with an empty mode list
   (libbox can deliver the first mode update before the mode list).
+- Android: the sticky service restarts cleanly after a core crash; command
+  clients close deterministically; DNS-query events of a superseded core
+  instance are dropped; rule-set archives with path-traversal entries
+  (zip-slip) are rejected.
+- iOS: a disconnect completing after a new connect no longer reports a stale
+  error; the packet-tunnel provider times out silent messages and cleans up
+  on engine detach and failed connects.
+- Dart: an observer that throws can no longer break the connection state
+  machine; the ping stream always closes; `restart()` follows the exception
+  contract; subscription URLs and headers are hardened; a rule-set download
+  race and model-parsing edge cases are fixed.
 
 ### Changed
 - `SingBoxPingMethod.urlTest` is deprecated (alias of `proxyHead`);

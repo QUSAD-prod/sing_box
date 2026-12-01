@@ -167,12 +167,12 @@ scripts/verify_libbox_release.sh
 ## 4. Пуш кода
 
 ```bash
-git push origin 1.0.0                 # релизная ветка
+git push origin 1.1.0                 # релизная ветка
 ```
 
 Открой pull request в `main`, дождись зелёного CI (анализ, тесты с sing-box
 CLI, сборки Android и iOS) и смёрджи. Если в `main` ничего нового нет, можно
-fast-forward: `git push origin 1.0.0:main`.
+fast-forward: `git push origin 1.1.0:main`.
 
 Релиз должен быть в `main` до публикации: pub.dev проверяет, что по адресу
 `repository` лежит тот же `pubspec.yaml`.
@@ -189,11 +189,11 @@ Android и iOS пропускаются. Это ожидаемо.
 
 ```bash
 git checkout main && git pull
-git tag -a v1.0.0 -m "sing_box 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "sing_box 1.1.0"
+git push origin v1.1.0
 ```
 
-или создай GitHub-релиз с новым тегом `v1.0.0` на `main` (*Releases -> Draft a
+или создай GitHub-релиз с новым тегом `v1.1.0` на `main` (*Releases -> Draft a
 new release*, в описание — раздел из CHANGELOG). Workflow `Publish to pub.dev`:
 
 1. проверит, что тег = `v` + версия из pubspec и что в CHANGELOG есть раздел;
@@ -211,9 +211,9 @@ flutter pub publish                   # покажет список файлов
 ```
 
 В первый раз `flutter pub publish` откроет браузер для входа. Если
-автопубликация включена, не пушь после этого тег `v1.0.0` (workflow попробует
+автопубликация включена, не пушь после этого тег `v1.1.0` (workflow попробует
 опубликовать ту же версию и упадёт); для отметки используй другой шаблон,
-например `release-1.0.0`.
+например `release-1.1.0`.
 
 Опубликованные версии неизменяемы. Сломанную версию можно *отозвать*
 (retract) на странице admin в течение 7 дней; исправление — всегда новая
@@ -227,17 +227,17 @@ flutter pub publish                   # покажет список файлов
   скачивание libbox из релиза:
   ```bash
   flutter create --platforms android,ios vpn_check && cd vpn_check
-  flutter pub add sing_box:^1.0.0
+  flutter pub add sing_box:^1.1.0
   flutter build apk --debug
   ```
-- Создай GitHub-релиз `v1.0.0` с текстом из CHANGELOG, если публиковал вручную
+- Создай GitHub-релиз `v1.1.0` с текстом из CHANGELOG, если публиковал вручную
   или запушил только тег.
 
 ## Если что-то пошло не так
 
 | Проблема | Решение |
 | --- | --- |
-| Workflow: *Tag … does not match pubspec version* | Удали тег (`git push origin :refs/tags/v1.0.0`), исправь версию, поставь тег заново |
+| Workflow: *Tag … does not match pubspec version* | Удали тег (`git push origin :refs/tags/v1.1.0`), исправь версию, поставь тег заново |
 | Workflow: *libbox.aar is not downloadable* | Опубликуй libbox-релиз (шаг 3) |
 | Workflow: pub.dev не принимает OIDC-токен | Настройки автопубликации: репозиторий, шаблон `v{{version}}`, имя окружения |
 | *Version already exists* | Версии неизменяемы — подними версию |

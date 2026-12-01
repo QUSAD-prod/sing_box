@@ -57,7 +57,9 @@ flutter pub publish --dry-run
 ```
 
 CI runs the same checks plus Android and iOS (SwiftPM and CocoaPods) builds of
-the example, and builds a fresh app made by the oldest supported Flutter
+the example, the Android emulator end-to-end suites
+(`.github/scripts/android-e2e.sh`), and builds a fresh app made by the oldest
+supported Flutter
 (`MIN_FLUTTER` in `.github/workflows/ci.yml`, keep it in sync with
 `environment.flutter` in `pubspec.yaml`) for Android and iOS (CocoaPods and
 SwiftPM). The builds run only after the *libbox release* job confirmed that

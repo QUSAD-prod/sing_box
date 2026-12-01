@@ -42,7 +42,7 @@ jobs:
         run: |
           sha="$(git rev-parse HEAD)"
           echo "Waiting for the CI of $sha to finish ..."
-          for _ in $(seq 1 45); do
+          for _ in $(seq 1 90); do
             conclusion="$(gh api "repos/QUSAD-prod/sing_box/actions/runs?head_sha=$sha" \
               --jq '.workflow_runs[] | select(.name == "CI") | .conclusion' | head -1)"
             case "$conclusion" in
