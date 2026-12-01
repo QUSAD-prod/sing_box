@@ -10,11 +10,21 @@ export XRAY_BIN=/tmp/xray/xray
 export ADB="$ANDROID_HOME/platform-tools/adb"
 
 cd "$GITHUB_WORKSPACE/example/integration_test/server"
-./run_e2e_server.sh &
+# setsid gives each daemon its own process group so the EXIT trap can kill the
+# whole tree; output goes to files so surviving children cannot hold the
+# action's stdout pipes open (that hangs the step until the job timeout).
+setsid ./run_e2e_server.sh >/tmp/e2e_server.log 2>&1 &
 SERVER_PID=$!
-./grant_vpn_consent.sh &
+setsid ./grant_vpn_consent.sh >/dev/null 2>&1 &
 CONSENT_PID=$!
-trap 'kill $SERVER_PID $CONSENT_PID 2>/dev/null || true' EXIT
+setsid "$ADB" logcat -v time >/tmp/e2e_logcat.log 2>&1 &
+LOGCAT_PID=$!
+trap 'status=$?; kill -- -$SERVER_PID -$CONSENT_PID -$LOGCAT_PID 2>/dev/null || true
+  if [ "$status" -ne 0 ]; then
+    echo "--- sing-box server log (tail) ---"; tail -n 200 /tmp/e2e_server.log
+    echo "--- app logcat (tail) ---"
+    grep -a -E "sing_box|GoLog|flutter" /tmp/e2e_logcat.log | tail -n 300
+  fi' EXIT
 
 cd "$GITHUB_WORKSPACE/example"
 flutter test integration_test/vpn_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2

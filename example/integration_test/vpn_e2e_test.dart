@@ -302,9 +302,11 @@ void main() {
   testWidgets('per-app lists are applied to the tunnel', (tester) async {
     const self = 'com.qusadprod.sing_box_example';
     // Only another app is tunnelled: our own traffic goes around the VPN.
+    // Settings exists on every Android image; the CI AOSP emulator has no
+    // Chrome, and an include list without an installed app fails to start.
     await singBox.connect(
       ssLink,
-      rules: const SingBoxRoutingRules(proxyApps: ['com.android.chrome']),
+      rules: const SingBoxRoutingRules(proxyApps: ['com.android.settings']),
     );
     await expectLater(
       fetchProbe(timeout: const Duration(seconds: 3)),
@@ -491,7 +493,10 @@ void main() {
             saved.copyWith(
               allowBypass: true,
               oomKiller: oomKiller,
-              memoryLimitMb: 256,
+              // On Android libbox measures the whole app process RSS, and a
+              // debug Flutter app exceeds 256 MiB: the killer would reset the
+              // network mid-fetch. Stay above the debug footprint.
+              memoryLimitMb: 1024,
             ),
           ),
           isTrue,
