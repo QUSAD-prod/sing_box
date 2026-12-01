@@ -3,6 +3,7 @@
 /// Modes come from `clash_mode` route rules plus `experimental.clash_api`
 /// (configs produced by `SingBoxConfigBuilder` provide `Rule`, `Global` and
 /// `Direct`). Switch with `SingBox.setClashMode()`.
+/// {@category Models}
 class SingBoxClashMode {
   /// Creates a clash mode state.
   const SingBoxClashMode({required this.modes, required this.current});

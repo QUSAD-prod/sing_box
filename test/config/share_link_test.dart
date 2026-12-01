@@ -483,9 +483,9 @@ void main() {
       'vless://$uuid@bad host:443': 'Invalid server address',
       'vless://$uuid@h.example.com:70000': 'port',
       'vless://$uuid@h.example.com:443?encryption=mlkem768x25519plus':
-          'VLESS encryption',
+          'VLESS encryption requires the sing-box-lx core',
       'vless://$uuid@h.example.com?type=xhttp':
-          'XHTTP transport is not supported',
+          'XHTTP transport requires the sing-box-lx core',
       'vless://$uuid@h.example.com?type=splithttp': 'XHTTP',
       'vless://$uuid@h.example.com?type=kcp': 'mKCP transport',
       'vless://$uuid@h.example.com?type=foo': 'Unsupported transport "foo"',

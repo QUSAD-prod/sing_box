@@ -3,28 +3,50 @@
 
 import 'dart:convert';
 
+import '../../models/core.dart';
 import '../outbound.dart';
+import 'clash.dart';
+import 'core_features.dart';
 import 'json_utils.dart';
 import 'link_parser.dart';
 import 'uri_parts.dart';
+import 'wireguard_conf.dart';
 
 /// Parses subscription [content]; see `SingBoxShareLink.parseSubscription`.
-List<SingBoxOutbound> parseSubscriptionContent(String content) {
+/// Entries that need sing-box-lx features [core] (default: [linkedCore])
+/// lacks are skipped.
+List<SingBoxOutbound> parseSubscriptionContent(
+  String content, {
+  SingBoxCore? core,
+}) {
+  final target = core ?? linkedCore;
   var text = _clean(content);
   if (text.isEmpty) return [];
-  final fromJson = _tryJson(text);
+  final fromJson = _tryJson(text, target);
   if (fromJson != null) return _uniqueTags(fromJson);
+  if (isClashYaml(text)) {
+    return _uniqueTags(parseClashProxies(text, core: target));
+  }
+  if (isWireGuardConf(text)) {
+    try {
+      return [parseWireGuardConf(text, core: target)];
+    } on FormatException {
+      return [];
+    } on ArgumentError {
+      return [];
+    }
+  }
   if (!text.contains('://')) {
     final decoded = tryDecodeBase64(text);
     if (decoded != null) {
       text = _clean(decoded);
-      final decodedJson = _tryJson(text);
+      final decodedJson = _tryJson(text, target);
       if (decodedJson != null) return _uniqueTags(decodedJson);
     }
   }
   final result = <SingBoxOutbound>[];
   for (final line in _lines(text)) {
-    final outbound = _tryLink(line);
+    final outbound = _tryLink(line, target);
     if (outbound != null) {
       result.add(outbound);
       continue;
@@ -34,7 +56,7 @@ List<SingBoxOutbound> parseSubscriptionContent(String content) {
       final decoded = tryDecodeBase64(line);
       if (decoded != null && decoded.contains('://')) {
         for (final inner in _lines(_clean(decoded))) {
-          final innerOutbound = _tryLink(inner);
+          final innerOutbound = _tryLink(inner, target);
           if (innerOutbound != null) result.add(innerOutbound);
         }
       }
@@ -58,9 +80,9 @@ Iterable<String> _lines(String text) sync* {
   }
 }
 
-SingBoxOutbound? _tryLink(String line) {
+SingBoxOutbound? _tryLink(String line, SingBoxCore core) {
   try {
-    return parseShareLink(line);
+    return parseShareLink(line, core: core);
   } on FormatException {
     return null;
   } on ArgumentError {
@@ -68,7 +90,7 @@ SingBoxOutbound? _tryLink(String line) {
   }
 }
 
-List<SingBoxOutbound>? _tryJson(String text) {
+List<SingBoxOutbound>? _tryJson(String text, SingBoxCore core) {
   if (!text.startsWith('{') && !text.startsWith('[')) return null;
   final Object? decoded;
   try {
@@ -79,7 +101,7 @@ List<SingBoxOutbound>? _tryJson(String text) {
   final result = <SingBoxOutbound>[];
   void addObject(Object? item) {
     if (item is String) {
-      final outbound = _tryLink(item);
+      final outbound = _tryLink(item, core);
       if (outbound != null) result.add(outbound);
       return;
     }
@@ -89,6 +111,7 @@ List<SingBoxOutbound>? _tryJson(String text) {
     try {
       var json = deepCopyMap(item);
       if (type == 'wireguard') json = convertLegacyWireGuard(json);
+      if (unsupportedByCore(json, core) != null) return;
       result.add(SingBoxOutbound.fromJson(json, name: readString(json['tag'])));
     } on ArgumentError {
       // Skip malformed entries.
@@ -144,7 +167,8 @@ void _sip008(List<dynamic> servers, List<SingBoxOutbound> result) {
           plugin == 'simple-obfs' ||
           plugin == 'v2ray-plugin') ...{
         'plugin': plugin == 'simple-obfs' ? 'obfs-local' : plugin,
-        'plugin_opts': ?readString(server['plugin_opts']),
+        if (readString(server['plugin_opts']) case final opts?)
+          'plugin_opts': opts,
       },
     };
     if (plugin != null && json['plugin'] == null) continue;

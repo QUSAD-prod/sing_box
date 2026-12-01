@@ -48,6 +48,28 @@ void main() {
           return 'value';
         case 'hasVpnPermission':
           return true;
+        case 'getSystemProxyStatus':
+          return {'available': true, 'enabled': false};
+        case 'getPool':
+          return [
+            {'slot': 0, 'tag': 'a', 'delay': 42},
+            {'slot': 1, 'tag': 'b', 'delay': 51},
+          ];
+        case 'getRules':
+          return [
+            {
+              'type': 'domain_suffix',
+              'payload': 'example.com',
+              'action': 'route',
+              'isDNS': false,
+            },
+            {
+              'type': 'ip_cidr',
+              'payload': '1.1.1.1/32',
+              'action': 'resolve',
+              'isDNS': true,
+            },
+          ];
       }
       return null;
     });
@@ -92,6 +114,23 @@ void main() {
     );
     expect((log.last.arguments as Map)['startOnBoot'], isTrue);
     expect((log.last.arguments as Map)['excludeAPNs'], isTrue);
+    expect(
+      await platform.getSystemProxyStatus(),
+      const SingBoxSystemProxyStatus(available: true, enabled: false),
+    );
+    await platform.setSystemProxyEnabled(true);
+    expect(log.last.method, 'setSystemProxyEnabled');
+    expect(log.last.arguments, {'enabled': true});
+    final pool = await platform.getPool('auto');
+    expect(pool.first.slot, 0);
+    expect(pool.first.tag, 'a');
+    expect(pool.first.delay, 42);
+    expect(pool.last.slot, 1);
+    final rules = await platform.getRules();
+    expect(rules.first.isDns, isFalse);
+    expect(rules.first.payload, 'example.com');
+    expect(rules.last.isDns, isTrue);
+    expect(rules.last.action, 'resolve');
   });
 
   test('platform errors become typed exceptions', () async {
@@ -110,6 +149,29 @@ void main() {
       platform.start('{}'),
       throwsA(isA<SingBoxPermissionException>()),
     );
+    expect(log.last.arguments, {
+      'config': '{}',
+      'disableMemoryLimit': false,
+      'oomKiller': 'platformDefault',
+      'memoryLimit': 0,
+    });
+    await expectLater(
+      platform.start(
+        '{}',
+        oomKiller: SingBoxOomKiller.reportOnly,
+        memoryLimit: 1 << 20,
+      ),
+      throwsA(isA<SingBoxPermissionException>()),
+    );
+    expect(log.last.arguments, containsPair('oomKiller', 'reportOnly'));
+    expect(log.last.arguments, containsPair('memoryLimit', 1 << 20));
+    // The pre-1.1.0 flag still turns the monitor off.
+    await expectLater(
+      platform.start('{}', disableMemoryLimit: true),
+      throwsA(isA<SingBoxPermissionException>()),
+    );
+    expect(log.last.arguments, containsPair('oomKiller', 'off'));
+    expect(log.last.arguments, containsPair('disableMemoryLimit', true));
     await expectLater(
       platform.reload(),
       throwsA(isA<SingBoxServiceNotRunningException>()),
@@ -142,22 +204,23 @@ void main() {
     messenger.setMockStreamHandler(
       platform.groupsEventChannel,
       MockStreamHandler.inline(
-        onListen: (arguments, sink) => sink.success([
-          {
-            'tag': 'proxy',
-            'type': 'selector',
-            'selectable': true,
-            'selected': 'a',
-            'items': [
+        onListen:
+            (arguments, sink) => sink.success([
               {
-                'tag': 'a',
-                'type': 'vless',
-                'urlTestTime': 1,
-                'urlTestDelay': 50,
+                'tag': 'proxy',
+                'type': 'selector',
+                'selectable': true,
+                'selected': 'a',
+                'items': [
+                  {
+                    'tag': 'a',
+                    'type': 'vless',
+                    'urlTestTime': 1,
+                    'urlTestDelay': 50,
+                  },
+                ],
               },
-            ],
-          },
-        ]),
+            ]),
       ),
     );
     final groups = await platform.watchGroups().first;
@@ -174,9 +237,8 @@ void main() {
         },
       ),
     );
-    final quality = await platform
-        .runNetworkQualityTest(outboundTag: 'node')
-        .toList();
+    final quality =
+        await platform.runNetworkQualityTest(outboundTag: 'node').toList();
     expect(quality.first.phase, SingBoxNetworkQualityPhase.download);
     expect(quality.last.isFinal, isTrue);
   });
@@ -185,13 +247,58 @@ void main() {
     messenger.setMockStreamHandler(
       platform.stunEventChannel,
       MockStreamHandler.inline(
-        onListen: (arguments, sink) =>
-            sink.error(code: 'SERVICE_NOT_RUNNING', message: 'not running'),
+        onListen:
+            (arguments, sink) =>
+                sink.error(code: 'SERVICE_NOT_RUNNING', message: 'not running'),
       ),
     );
     await expectLater(
       platform.runStunTest().first,
       throwsA(isA<SingBoxServiceNotRunningException>()),
     );
+  });
+
+  test('dns query events are parsed', () async {
+    messenger.setMockStreamHandler(
+      platform.dnsQueriesEventChannel,
+      MockStreamHandler.inline(
+        onListen: (arguments, sink) {
+          sink.success({
+            'domain': 'example.com',
+            'queryType': 1,
+            'rcode': 0,
+            'ttl': 300,
+            'source': '192.0.2.10',
+            'failed': false,
+            'error': '',
+            'dnsServer': '1.1.1.1',
+            'dnsServerType': 'https',
+            'fanned': true,
+            'survival': false,
+            'process': {
+              'processId': 1234,
+              'userId': 1000,
+              'userName': 'u0_a123',
+              'processPath': '/system/bin/app_process',
+            },
+            'answers': [
+              {
+                'name': 'example.com',
+                'type': 1,
+                'rData': '93.184.216.34',
+                'ttl': 300,
+              },
+            ],
+          });
+          sink.endOfStream();
+        },
+      ),
+    );
+    final query = await platform.watchDnsQueries().first;
+    expect(query.domain, 'example.com');
+    expect(query.dnsServerType, 'https');
+    expect(query.fanned, isTrue);
+    expect(query.process?.processId, 1234);
+    expect(query.answers.single.rData, '93.184.216.34');
   });
 }

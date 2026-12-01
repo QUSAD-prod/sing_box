@@ -1,3 +1,7 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -18,6 +22,7 @@ class _HomePageState extends State<HomePage> {
   final _singBox = SingBox.instance;
   SingBoxServerConfig? _active;
   SingBoxPingResult? _ping;
+  SingBoxPingMethod _pingMethod = SingBoxPingMethod.proxyHead;
   SingBoxNetworkQuality? _quality;
   bool _busy = false;
   StreamSubscription<SingBoxNetworkQuality>? _qualitySub;
@@ -71,16 +76,17 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _measurePing() async {
     setState(() => _ping = null);
-    final ping = await _singBox.pingCurrentServer();
+    final ping = await _singBox.pingCurrentServer(method: _pingMethod);
     if (mounted) setState(() => _ping = ping);
   }
 
   void _runSpeedTest() {
     _qualitySub?.cancel();
     setState(
-      () => _quality = const SingBoxNetworkQuality(
-        phase: SingBoxNetworkQualityPhase.idle,
-      ),
+      () =>
+          _quality = const SingBoxNetworkQuality(
+            phase: SingBoxNetworkQualityPhase.idle,
+          ),
     );
     _qualitySub = _singBox.runNetworkQualityTest().listen(
       (q) => setState(() => _quality = q),
@@ -118,7 +124,7 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     ListTile(
                       leading: const Icon(Icons.timer_outlined),
-                      title: const Text('Latency (URL test)'),
+                      title: Text('Latency (${_pingMethod.name})'),
                       subtitle: Text(
                         _ping == null
                             ? 'Tap to measure'
@@ -126,9 +132,35 @@ class _HomePageState extends State<HomePage> {
                             ? '${_ping!.ping} ms via ${_ping!.tag}'
                             : _ping!.errorMessage ?? 'Failed',
                       ),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.refresh),
-                        onPressed: _measurePing,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PopupMenuButton<SingBoxPingMethod>(
+                            tooltip: 'Method',
+                            initialValue: _pingMethod,
+                            onSelected: (method) {
+                              setState(() => _pingMethod = method);
+                              _measurePing();
+                            },
+                            itemBuilder:
+                                (context) => [
+                                  for (final method in const [
+                                    SingBoxPingMethod.proxyHead,
+                                    SingBoxPingMethod.proxyGet,
+                                    SingBoxPingMethod.tcp,
+                                    SingBoxPingMethod.icmp,
+                                  ])
+                                    PopupMenuItem(
+                                      value: method,
+                                      child: Text(method.name),
+                                    ),
+                                ],
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.refresh),
+                            onPressed: _measurePing,
+                          ),
+                        ],
                       ),
                     ),
                     const Divider(height: 1),
@@ -156,9 +188,8 @@ class _HomePageState extends State<HomePage> {
     if (q == null) return 'Measures through the tunnel';
     final down = '${q.downloadMbps.toStringAsFixed(1)} Mbps';
     final up = '${q.uploadMbps.toStringAsFixed(1)} Mbps';
-    final latency = q.idleLatency == null
-        ? ''
-        : ', ${q.idleLatency!.inMilliseconds} ms';
+    final latency =
+        q.idleLatency == null ? '' : ', ${q.idleLatency!.inMilliseconds} ms';
     return q.isFinal
         ? '↓ $down  ↑ $up$latency  (RPM ${q.downloadRpm}/${q.uploadRpm})'
         : '${q.phase.name}… ↓ $down  ↑ $up$latency';

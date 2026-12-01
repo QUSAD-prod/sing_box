@@ -2,10 +2,12 @@
 
 Релиз состоит максимум из двух частей:
 
-1. **Нативное ядро** — GitHub-релиз `libbox-v<LIBBOX_VERSION>` с файлами
-   `libbox.aar` и `Libbox.xcframework.zip`. Каждая версия плагина скачивает их
-   при сборке и сверяет SHA-256, поэтому они должны существовать **до**
-   публикации плагина. Делается один раз на версию sing-box.
+1. **Нативное ядро** — объединённый GitHub-релиз `libbox-for-<версия плагина>`
+   с файлами `libbox.aar` / `Libbox.xcframework.zip` (sing-box) и `libbox-lx.aar` /
+   `Libbox-lx.xcframework.zip` (sing-box-lx) плюс source-архив каждого ядра.
+   Каждая версия плагина скачивает их при сборке и сверяет SHA-256, поэтому они
+   должны существовать **до** публикации плагина. Делается один раз на версию
+   плагина.
 2. **Плагин** — версия `x.y.z` из `pubspec.yaml`, публикуется на
    [pub.dev](https://pub.dev/packages/sing_box) автоматически пушем тега
    `vx.y.z` (или GitHub-релизом с этим тегом) либо вручную командой
@@ -55,10 +57,12 @@ git grep -n -E "version: |s.version|^version = |sing_box: \^" -- pubspec.yaml io
 CONTRIBUTING.md.
 
 ```bash
-# Статика и unit-тесты (конфиги проверяются настоящим sing-box CLI)
+# Статика и unit-тесты. Конфиги проверяются настоящим sing-box CLI;
+# lx-конфиги проверяются только при заданном SING_BOX_LX_BIN (собери его с
+# тегами scripts/build_libbox.sh --core lx, см. CONTRIBUTING.md).
 dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
 flutter analyze && (cd example && flutter analyze)
-SING_BOX_BIN=/путь/к/sing-box flutter test         # 0 skipped
+SING_BOX_BIN=/путь/к/sing-box SING_BOX_LX_BIN=/путь/к/sing-box-lx flutter test
 flutter pub publish --dry-run                       # 0 warnings
 
 # Оценка pub.dev (160/160, когда релизный коммит уже в main)
@@ -94,7 +98,9 @@ flutter test integration_test/permission_e2e_test.dart -d emulator-5554
 ([doc/android.md](android.md#checking-the-lifecycle-on-a-device)): Back и
 смахивание из «Недавних» при подключении, плитка в шторке, старт после
 перезагрузки, обновление приложения при подключении, Always-on VPN с
-«Блокировать соединения без VPN» (кнопки Stop быть не должно).
+«Блокировать соединения без VPN» (кнопки Stop быть не должно). Результаты
+зафиксируй в issue-шаблоне
+[Release checklist](https://github.com/QUSAD-prod/sing_box/issues/new?template=release-checklist.md).
 
 iOS:
 
@@ -112,38 +118,43 @@ flutter build ios --release --no-codesign
 
 ## 3. Релиз libbox
 
-Только если релиза `libbox-v<LIBBOX_VERSION>` ещё нет. В нём должны лежать
+Только если объединённого релиза `libbox-for-<версия плагина>` ещё нет
+(один релиз на оба ядра; тег кодирует обе версии). В нём должны лежать
 **ровно** те файлы, чьи SHA-256 закоммичены.
 
 ```bash
-# Сборка (или оставь уже имеющиеся build/libbox/, с которых сняты контрольные суммы)
+# Сборка обоих ядер (или оставь уже имеющиеся build/libbox/ и build/libbox-lx/,
+# с которых сняты контрольные суммы)
 scripts/build_libbox.sh android apple
+scripts/build_libbox.sh android apple --core lx
 
 # Записать их SHA-256 в android/libbox.properties и ios/sing_box/Package.swift
 scripts/release_libbox.sh
-git add LIBBOX_VERSION android/libbox.properties ios/sing_box/Package.swift
-git commit -m "libbox <версия>"
+git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
+git commit -m "libbox <версия> + lx <lx-версия>"
 
-# Создать GitHub-релиз libbox-v<версия> с этими двумя файлами
+# Создать объединённый GitHub-релиз с четырьмя бинарниками (libbox.aar,
+# Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 
-# Скачать их обратно и сверить с закреплёнными суммами
+# Скачать их обратно и сверить с закреплёнными суммами (оба ядра; workflow
+# публикации запускает то же самое и останавливается без релиза)
 scripts/verify_libbox_release.sh
 ```
 
 **Никогда** не заменяй файлы существующего libbox-релиза другими: уже
 опубликованные версии плагина привязаны к старым суммам и перестанут
 собираться (`release_libbox.sh` без `--force` откажется). Нужна другая сборка —
-выпускай новую версию. Workflow `libbox` только собирает файлы для проверки и
-ничего не публикует.
+выпускай новую версию ядра (объединённый тег меняется с любой из версий).
+Workflow `libbox` только собирает файлы для проверки и ничего не публикует.
 
 ### Без GitHub-релизов
 
 Файлы можно разместить на любом HTTPS-хостинге со структурой
-`<base>/libbox-v<версия>/libbox.aar` и
-`<base>/libbox-v<версия>/Libbox.xcframework.zip`. Перед публикацией плагина
-укажи адрес: `baseUrl` в `android/libbox.properties` (суффикс
-`/libbox-v{version}` оставить) и `libboxBaseURL` в
+`<base>/<тег релиза>/libbox.aar`, `<base>/<тег релиза>/Libbox.xcframework.zip`
+и парой `libbox-lx.aar` / `Libbox-lx.xcframework.zip` для lx-ядра. Перед
+публикацией плагина укажи адрес: `baseUrl` / `lx.baseUrl` в
+`android/libbox.properties` и `libboxBaseURL` в
 `ios/sing_box/Package.swift`, затем `scripts/verify_libbox_release.sh`.
 Разработчики приложений могут переопределить источник при сборке: Android —
 `SING_BOX_LIBBOX_AAR` / `SING_BOX_LIBBOX_BASE_URL`, iOS CocoaPods —
@@ -153,12 +164,12 @@ scripts/verify_libbox_release.sh
 ## 4. Пуш кода
 
 ```bash
-git push origin 1.0.0                 # релизная ветка
+git push origin 1.1.0                 # релизная ветка
 ```
 
 Открой pull request в `main`, дождись зелёного CI (анализ, тесты с sing-box
 CLI, сборки Android и iOS) и смёрджи. Если в `main` ничего нового нет, можно
-fast-forward: `git push origin 1.0.0:main`.
+fast-forward: `git push origin 1.1.0:main`.
 
 Релиз должен быть в `main` до публикации: pub.dev проверяет, что по адресу
 `repository` лежит тот же `pubspec.yaml`.
@@ -175,11 +186,11 @@ Android и iOS пропускаются. Это ожидаемо.
 
 ```bash
 git checkout main && git pull
-git tag -a v1.0.0 -m "sing_box 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "sing_box 1.1.0"
+git push origin v1.1.0
 ```
 
-или создай GitHub-релиз с новым тегом `v1.0.0` на `main` (*Releases -> Draft a
+или создай GitHub-релиз с новым тегом `v1.1.0` на `main` (*Releases -> Draft a
 new release*, в описание — раздел из CHANGELOG). Workflow `Publish to pub.dev`:
 
 1. проверит, что тег = `v` + версия из pubspec и что в CHANGELOG есть раздел;
@@ -197,9 +208,9 @@ flutter pub publish                   # покажет список файлов
 ```
 
 В первый раз `flutter pub publish` откроет браузер для входа. Если
-автопубликация включена, не пушь после этого тег `v1.0.0` (workflow попробует
+автопубликация включена, не пушь после этого тег `v1.1.0` (workflow попробует
 опубликовать ту же версию и упадёт); для отметки используй другой шаблон,
-например `release-1.0.0`.
+например `release-1.1.0`.
 
 Опубликованные версии неизменяемы. Сломанную версию можно *отозвать*
 (retract) на странице admin в течение 7 дней; исправление — всегда новая
@@ -213,17 +224,17 @@ flutter pub publish                   # покажет список файлов
   скачивание libbox из релиза:
   ```bash
   flutter create --platforms android,ios vpn_check && cd vpn_check
-  flutter pub add sing_box:^1.0.0
+  flutter pub add sing_box:^1.1.0
   flutter build apk --debug
   ```
-- Создай GitHub-релиз `v1.0.0` с текстом из CHANGELOG, если публиковал вручную
+- Создай GitHub-релиз `v1.1.0` с текстом из CHANGELOG, если публиковал вручную
   или запушил только тег.
 
 ## Если что-то пошло не так
 
 | Проблема | Решение |
 | --- | --- |
-| Workflow: *Tag … does not match pubspec version* | Удали тег (`git push origin :refs/tags/v1.0.0`), исправь версию, поставь тег заново |
+| Workflow: *Tag … does not match pubspec version* | Удали тег (`git push origin :refs/tags/v1.1.0`), исправь версию, поставь тег заново |
 | Workflow: *libbox.aar is not downloadable* | Опубликуй libbox-релиз (шаг 3) |
 | Workflow: pub.dev не принимает OIDC-токен | Настройки автопубликации: репозиторий, шаблон `v{{version}}`, имя окружения |
 | *Version already exists* | Версии неизменяемы — подними версию |

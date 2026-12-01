@@ -2,7 +2,6 @@ package com.qusadprod.sing_box.core
 
 import android.util.Log
 import io.nekohasekai.libbox.CommandClient
-import io.nekohasekai.libbox.CommandClientHandler
 import io.nekohasekai.libbox.CommandClientOptions
 import io.nekohasekai.libbox.ConnectionEvents
 import io.nekohasekai.libbox.Libbox
@@ -76,6 +75,24 @@ internal abstract class CommandSession(
     protected open fun onClashMode(mode: String) {}
     protected open fun onConnectionEvents(events: ConnectionEvents) {}
 
+    /// DNS-query events of the `CommandDNS` subscription (sing-box-lx only;
+    /// see `CoreCommandClientHandler.writeDNSQuery`).
+    protected open fun onDnsQuery(query: Map<String, Any?>?) {}
+
+    /// Extra [CommandClientOptions] of the linked core, applied after
+    /// `addCommand(command)` (sing-box-lx sets `dnsIncludeAnswers`).
+    protected open fun configureOptions(options: CommandClientOptions) {}
+
+    private fun receiveDnsQuery(epoch: Long, query: Map<String, Any?>?) {
+        // Same staleness rule as the other callbacks: events of a superseded
+        // connection are dropped (see the class documentation).
+        if (synchronized(lock) { this.epoch == epoch && job != null }) {
+            runCatching { onDnsQuery(query) }.onFailure {
+                Log.w(TAG, "command $command dns query handler", it)
+            }
+        }
+    }
+
     private suspend fun run() {
         while (coroutineContext.isActive) {
             val state = ServiceState.current
@@ -92,6 +109,7 @@ internal abstract class CommandSession(
                 val options = CommandClientOptions().apply {
                     addCommand(command)
                     statusInterval = STATUS_INTERVAL_NS
+                    configureOptions(this)
                 }
                 newClient = Libbox.newCommandClient(Handler(myEpoch, disconnected), options)
                 client = newClient
@@ -131,7 +149,10 @@ internal abstract class CommandSession(
 
     private fun isActive(epoch: Long): Boolean = synchronized(lock) { this.epoch == epoch && job != null }
 
-    private inner class Handler(private val epoch: Long, private val disconnected: Channel<Unit>) : CommandClientHandler {
+    private inner class Handler(
+        private val epoch: Long,
+        private val disconnected: Channel<Unit>,
+    ) : CoreCommandClientHandler({ query -> receiveDnsQuery(epoch, query) }) {
         private inline fun ifActive(block: () -> Unit) {
             if (isActive(epoch)) runCatching(block).onFailure { Log.w(TAG, "command $command handler", it) }
         }

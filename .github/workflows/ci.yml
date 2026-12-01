@@ -1,8 +1,8 @@
 name: CI
 
+# No push-to-main trigger: merging a PR must not re-run the whole suite.
+# The publish gate checks the CI of the PR's head commit instead.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -20,38 +20,34 @@ jobs:
         with:
           channel: stable
           cache: true
-      # The config tests run `sing-box check` on every generated config when
-      # SING_BOX_BIN points to the CLI of the libbox version in use.
-      - uses: actions/cache@v6
-        id: sing-box-cli
-        with:
-          path: ~/.cache/sing-box-cli
-          key: sing-box-cli-${{ hashFiles('LIBBOX_VERSION') }}
-      - uses: actions/setup-go@v7
-        if: steps.sing-box-cli.outputs.cache-hit != 'true'
-        with:
-          go-version: '1.25'
-          cache: false
-      - name: Build the sing-box CLI
-        if: steps.sing-box-cli.outputs.cache-hit != 'true'
-        run: |
-          version="$(tr -d '[:space:]' < LIBBOX_VERSION)"
-          mkdir -p ~/.cache/sing-box-cli
-          git clone --quiet --depth 1 --branch "v$version" https://github.com/SagerNet/sing-box.git "$RUNNER_TEMP/sing-box"
-          cd "$RUNNER_TEMP/sing-box"
-          go build -trimpath -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api \
-            -o ~/.cache/sing-box-cli/sing-box ./cmd/sing-box
-      - run: echo "SING_BOX_BIN=$HOME/.cache/sing-box-cli/sing-box" >> "$GITHUB_ENV"
+      # Builds both CLIs (cached) and exports SING_BOX_BIN / SING_BOX_LX_BIN:
+      # the config tests run `sing-box check` on every generated config.
+      - uses: ./.github/actions/prepare-sing-box-clis
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
       - run: flutter analyze
-      - run: flutter test --coverage
+      - run: flutter test
+      # Real sing-box-lx handshakes against local Xray and AmneziaWG servers
+      # (test/config/lx_servers_test.dart, opt-in via E2E_LX_SERVERS=1).
+      - name: lx handshakes against real Xray and AmneziaWG servers
+        run: |
+          curl -fsSL -o /tmp/xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.9.9/Xray-linux-64.zip
+          unzip -q -o /tmp/xray.zip -d /tmp/xray xray geoip.dat geosite.dat
+          chmod +x /tmp/xray/xray
+          SING_BOX_BIN="$SING_BOX_BIN" SING_BOX_LX_BIN="$SING_BOX_LX_BIN" XRAY_BIN=/tmp/xray/xray \
+            example/integration_test/server/run_e2e_server.sh &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          sleep 2
+          E2E_LX_SERVERS=1 flutter test test/config/lx_servers_test.dart
       - run: flutter pub publish --dry-run
 
   # The native builds download libbox from the `libbox-v<version>` GitHub
-  # release. Check that it is published and matches the pinned checksums
+  # releases. Check that they are published and match the pinned checksums
   # first, so a missing release fails here in seconds with a clear message
-  # instead of in three platform builds (see doc/releasing.md, step 3).
+  # instead of in the platform builds (see doc/releasing.md, step 3). Both
+  # cores are needed: the android/ios jobs build with the standard core and
+  # the sing-box-lx core.
   libbox:
     name: libbox release
     runs-on: ubuntu-latest
@@ -60,9 +56,13 @@ jobs:
       - run: scripts/verify_libbox_release.sh
 
   android:
-    name: Build example (Android)
+    name: Build example (Android, ${{ matrix.core }})
     runs-on: ubuntu-latest
     needs: [dart, libbox]
+    strategy:
+      fail-fast: false
+      matrix:
+        core: [standard, lx]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -76,19 +76,33 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: ~/.gradle/caches/sing_box
-          key: libbox-android-${{ hashFiles('android/libbox.properties') }}
+          key: libbox-android-${{ matrix.core }}-${{ hashFiles('android/libbox.properties') }}
       - name: Build APK (libbox is downloaded from the GitHub release)
         working-directory: example
+        env:
+          SING_BOX_CORE: ${{ matrix.core }}
         run: flutter build apk --debug
+      - name: Native unit tests
+        if: matrix.core == 'standard'
+        working-directory: example/android
+        run: ./gradlew :sing_box:testDebugUnitTest
 
   ios:
-    name: Build example (iOS, ${{ matrix.mode }})
+    name: Build example (iOS, ${{ matrix.mode }}, ${{ matrix.core }})
     runs-on: macos-latest
     needs: [dart, libbox]
     strategy:
       fail-fast: false
       matrix:
-        mode: [spm, cocoapods]
+        include:
+          - mode: spm
+            core: standard
+          - mode: cocoapods
+            core: standard
+          - mode: spm
+            core: lx
+          - mode: cocoapods
+            core: lx
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -107,7 +121,168 @@ jobs:
           path: |
             ~/Library/Caches/sing_box
             ~/Library/Caches/org.swift.swiftpm/artifacts
-          key: libbox-ios-${{ matrix.mode }}-${{ hashFiles('ios/sing_box/Package.swift') }}
+          key: libbox-ios-${{ matrix.mode }}-${{ matrix.core }}-${{ hashFiles('ios/sing_box/Package.swift') }}
       - name: Build for the simulator
         working-directory: example
+        env:
+          SING_BOX_CORE: ${{ matrix.core }}
         run: flutter build ios --simulator --debug
+      - name: The built app links the expected core
+        working-directory: example
+        run: |
+          if [ "${{ matrix.core }}" = "lx" ]; then
+            expected="$(tr -d '[:space:]' < ../LIBBOX_LX_VERSION)"
+          else
+            expected="$(tr -d '[:space:]' < ../LIBBOX_VERSION)"
+          fi
+          # The Go code is linked statically into Runner/PacketTunnel.
+          grep -a -F -r -q "$expected" build/ios/iphonesimulator/Runner.app || {
+            echo "The built app does not contain the version of the ${{ matrix.core }} core ($expected)" >&2
+            exit 1
+          }
+
+  # End-to-end tests on an Android emulator: the full VPN suite of the
+  # standard core plus the sing-box-lx suite against real Xray and AmneziaWG
+  # servers. The CLI caches are shared with the dart job.
+  e2e:
+    name: Android e2e (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [dart, libbox]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: ./.github/actions/prepare-sing-box-clis
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          # One line on purpose: the action runs each script line in its own
+          # shell, so the whole flow lives in a file (see the script header).
+          script: bash .github/scripts/android-e2e.sh
+
+  # Builds a fresh app made by the oldest supported Flutter (keep the version
+  # in sync with `environment.flutter` in pubspec.yaml). Such apps use AGP 8
+  # with the Kotlin Android plugin 1.8, minSdk 21, iOS 12 and CocoaPods unless
+  # Swift Package Manager is enabled, unlike the example app.
+  minimum-flutter:
+    name: Minimum Flutter (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    needs: [dart, libbox]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android
+            os: ubuntu-latest
+          - target: ios-cocoapods
+            os: macos-latest
+          - target: ios-spm
+            os: macos-latest
+    env:
+      MIN_FLUTTER: '3.29.0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: sing_box
+      - uses: actions/setup-java@v6
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.MIN_FLUTTER }}
+          channel: stable
+          cache: true
+      - name: Select package manager
+        if: startsWith(matrix.target, 'ios')
+        run: |
+          if [ "${{ matrix.target }}" = "ios-spm" ]; then
+            flutter config --enable-swift-package-manager
+          else
+            flutter config --no-enable-swift-package-manager
+          fi
+      - name: Create an app that uses the plugin
+        run: |
+          platform="${{ matrix.target }}"
+          flutter create --org com.example --platforms "${platform%%-*}" min_app
+          cd min_app
+          flutter pub add 'sing_box:{"path":"../sing_box"}'
+          # Reference the plugin so its Dart code is compiled as well.
+          cat > lib/main.dart <<'DART'
+          import 'package:flutter/material.dart';
+          import 'package:sing_box/sing_box.dart';
+
+          void main() {
+            final servers = SingBoxShareLink.parseSubscription(
+              'trojan://secret@198.51.100.4:443#Server',
+            );
+            final config = const SingBoxConfigBuilder().build([
+              for (final server in servers) server.json,
+            ]);
+            runApp(
+              MaterialApp(
+                home: Text('${config.length} ${SingBox.instance.status.name}'),
+              ),
+            );
+          }
+          DART
+      - name: Raise the minimum OS versions to the plugin's
+        working-directory: min_app
+        run: |
+          if [ "${{ matrix.target }}" = "android" ]; then
+            sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 24/' android/app/build.gradle*
+            grep -q 'minSdk = 24' android/app/build.gradle*
+          else
+            sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/' ios/Runner.xcodeproj/project.pbxproj
+            grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 15.0;' ios/Runner.xcodeproj/project.pbxproj
+          fi
+      - uses: actions/cache@v6
+        if: matrix.target == 'android'
+        with:
+          path: ~/.gradle/caches/sing_box
+          key: libbox-android-${{ hashFiles('sing_box/android/libbox.properties') }}
+      - uses: actions/cache@v6
+        if: startsWith(matrix.target, 'ios')
+        with:
+          path: |
+            ~/Library/Caches/sing_box
+            ~/Library/Caches/org.swift.swiftpm/artifacts
+          key: libbox-ios-min-${{ matrix.target }}-${{ hashFiles('sing_box/ios/sing_box/Package.swift') }}
+      - name: Build
+        working-directory: min_app
+        run: |
+          if [ "${{ matrix.target }}" = "android" ]; then
+            flutter build apk --debug
+          else
+            flutter build ios --simulator --debug
+          fi
+      # The Packet Tunnel extension added by the plugin's setup tool (no Ruby
+      # gems): linked through Flutter's Swift package or the Podfile.
+      - name: Add the Packet Tunnel extension and build again
+        if: startsWith(matrix.target, 'ios')
+        working-directory: min_app
+        run: |
+          dart run sing_box:setup_ios | tee setup.log
+          if [ "${{ matrix.target }}" = "ios-spm" ]; then
+            grep -q 'through Swift Package Manager' setup.log
+          else
+            grep -q 'through CocoaPods' setup.log
+          fi
+          flutter build ios --simulator --debug
+          test -d build/ios/iphonesimulator/Runner.app/PlugIns/PacketTunnel.appex

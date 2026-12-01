@@ -1,4 +1,5 @@
 /// State of the VPN tunnel.
+/// {@category Models}
 enum SingBoxConnectionStatus {
   /// The tunnel is not running.
   disconnected,
@@ -37,6 +38,7 @@ enum SingBoxConnectionStatus {
 }
 
 /// Snapshot of the tunnel state including timing and the last error.
+/// {@category Models}
 class SingBoxConnectionState {
   /// Creates a connection state.
   const SingBoxConnectionState({
@@ -56,9 +58,10 @@ class SingBoxConnectionState {
     final error = map['error'];
     return SingBoxConnectionState(
       status: SingBoxConnectionStatus.fromString(map['status'] as String?),
-      startedAt: startedAt is int && startedAt > 0
-          ? DateTime.fromMillisecondsSinceEpoch(startedAt)
-          : null,
+      startedAt:
+          startedAt is int && startedAt > 0
+              ? DateTime.fromMillisecondsSinceEpoch(startedAt)
+              : null,
       error: error is String && error.isNotEmpty ? error : null,
     );
   }

@@ -1,0 +1,61 @@
+name: Prepare the sing-box CLIs
+description: >-
+  Builds (or restores from the cache) the sing-box CLI of LIBBOX_VERSION and
+  the sing-box-lx CLI of LIBBOX_LX_VERSION, and exports their paths as
+  SING_BOX_BIN / SING_BOX_LX_BIN. The config tests run `sing-box check` on
+  every generated configuration when these variables are set.
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      id: sing-box-cli
+      with:
+        path: ~/.cache/sing-box-cli
+        key: sing-box-cli-${{ hashFiles('LIBBOX_VERSION') }}
+    - uses: actions/setup-go@v7
+      if: steps.sing-box-cli.outputs.cache-hit != 'true'
+      with:
+        go-version: '1.26'
+        cache: false
+    - name: Build the sing-box CLI
+      if: steps.sing-box-cli.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        version="$(tr -d '[:space:]' < LIBBOX_VERSION)"
+        mkdir -p ~/.cache/sing-box-cli
+        git clone --quiet --depth 1 --branch "v$version" https://github.com/SagerNet/sing-box.git "$RUNNER_TEMP/sing-box"
+        cd "$RUNNER_TEMP/sing-box"
+        go build -trimpath -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api \
+          -o ~/.cache/sing-box-cli/sing-box ./cmd/sing-box
+
+    # The fork needs its replaced submodules; the tags mirror
+    # scripts/build_libbox.sh --core lx.
+    - uses: actions/cache@v6
+      id: sing-box-lx-cli
+      with:
+        path: ~/.cache/sing-box-lx-cli
+        key: sing-box-lx-cli-${{ hashFiles('LIBBOX_LX_VERSION') }}
+    - uses: actions/setup-go@v7
+      if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
+      with:
+        go-version: '1.26'
+        cache: false
+    - name: Build the sing-box-lx CLI
+      if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        version="$(tr -d '[:space:]' < LIBBOX_LX_VERSION)"
+        mkdir -p ~/.cache/sing-box-lx-cli
+        git clone --quiet --depth 1 --branch "v$version" https://github.com/Leadaxe/sing-box-lx.git "$RUNNER_TEMP/sing-box-lx"
+        cd "$RUNNER_TEMP/sing-box-lx"
+        git submodule update --init --quiet \
+          submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls
+        go build -trimpath \
+          -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_xhttp,with_awg,with_lx_command,with_lx_chain,with_lx_idle_suspend,with_trusttunnel \
+          -ldflags=-checklinkname=0 \
+          -o ~/.cache/sing-box-lx-cli/sing-box-lx ./cmd/sing-box
+    - name: Export the CLI paths
+      shell: bash
+      run: |
+        echo "SING_BOX_BIN=$HOME/.cache/sing-box-cli/sing-box" >> "$GITHUB_ENV"
+        echo "SING_BOX_LX_BIN=$HOME/.cache/sing-box-lx-cli/sing-box-lx" >> "$GITHUB_ENV"

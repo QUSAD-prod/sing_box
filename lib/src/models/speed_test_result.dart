@@ -4,6 +4,7 @@ import 'network_quality.dart';
 ///
 /// For progress updates and responsiveness metrics use
 /// `SingBox.runNetworkQualityTest()`, which this class summarizes.
+/// {@category Models}
 class SingBoxSpeedTestResult {
   /// Creates a speed test result.
   const SingBoxSpeedTestResult({
@@ -83,8 +84,9 @@ class SingBoxSpeedTestResult {
   };
 
   @override
-  String toString() => success
-      ? 'SingBoxSpeedTestResult(down: ${downloadMbps.toStringAsFixed(1)} '
-            'Mbps, up: ${uploadMbps.toStringAsFixed(1)} Mbps)'
-      : 'SingBoxSpeedTestResult(failed: $errorMessage)';
+  String toString() =>
+      success
+          ? 'SingBoxSpeedTestResult(down: ${downloadMbps.toStringAsFixed(1)} '
+              'Mbps, up: ${uploadMbps.toStringAsFixed(1)} Mbps)'
+          : 'SingBoxSpeedTestResult(failed: $errorMessage)';
 }

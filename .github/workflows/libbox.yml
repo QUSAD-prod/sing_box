@@ -1,16 +1,17 @@
 name: libbox
 
-# Builds the sing-box native libraries (libbox) from source on a clean
-# machine and uploads them as a workflow artifact, together with the
-# checksum files updated by scripts/release_libbox.sh.
+# Builds the sing-box native libraries (libbox) of BOTH cores (standard and
+# sing-box-lx) from source on a clean machine and uploads them as a workflow
+# artifact, together with the checksum files updated by scripts/release_libbox.sh.
 #
 # This workflow does not publish the release. The plugin pins the SHA-256 of
 # the release assets (android/libbox.properties, ios/sing_box/Package.swift)
 # and the builds are not byte-for-byte reproducible (toolchain drift, zip
 # timestamps), so a fresh CI build never matches the committed checksums.
-# To release: take the artifact (or a local build), copy libbox.aar and
-# Libbox.xcframework.zip to build/libbox/, commit the updated checksum files
-# and run `scripts/release_libbox.sh --publish` from that commit.
+# To release: take the artifact (or a local build), copy the four archives to
+# build/libbox/ and build/libbox-lx/, commit the updated checksum files and
+# run `scripts/release_libbox.sh --publish` from that commit (one combined
+# release for both cores, tag libbox-for-<plugin version>).
 
 on:
   workflow_dispatch:
@@ -22,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.25'
+          go-version: '1.26'
           cache: false
       - uses: actions/setup-java@v6
         with:
@@ -32,8 +33,10 @@ jobs:
         run: |
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-      - name: Build libbox
+      - name: Build libbox (standard)
         run: scripts/build_libbox.sh android apple
+      - name: Build libbox (lx)
+        run: scripts/build_libbox.sh android apple --core lx
       - name: Update checksums
         run: |
           scripts/release_libbox.sh
@@ -41,7 +44,8 @@ jobs:
             echo '### libbox checksums'
             echo
             echo '```'
-            cat build/libbox/libbox.aar.sha256 build/libbox/Libbox.xcframework.zip.sha256
+            cat build/libbox/libbox.aar.sha256 build/libbox/Libbox.xcframework.zip.sha256 \
+              build/libbox-lx/libbox-lx.aar.sha256 build/libbox-lx/Libbox-lx.xcframework.zip.sha256
             echo '```'
             echo
             echo 'Committed checksums differ from this build:'
@@ -57,6 +61,10 @@ jobs:
             build/libbox/libbox.aar
             build/libbox/Libbox.xcframework.zip
             build/libbox/*.sha256
+            build/libbox-lx/libbox-lx.aar
+            build/libbox-lx/Libbox-lx.xcframework.zip
+            build/libbox-lx/*.sha256
             LIBBOX_VERSION
+            LIBBOX_LX_VERSION
             android/libbox.properties
             ios/sing_box/Package.swift

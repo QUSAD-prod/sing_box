@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 ///   print('Failed: $e');
 /// }
 /// ```
+/// {@category Errors}
 class SingBoxException implements Exception {
   /// Creates an exception with an error [code] and a human readable
   /// [message].
@@ -62,6 +63,7 @@ class SingBoxException implements Exception {
 ///
 /// [message] contains the exact error reported by the sing-box core, for
 /// example `decode config at outbounds[0]: unknown field "uuidd"`.
+/// {@category Errors}
 class SingBoxConfigException extends SingBoxException {
   /// Creates a configuration error.
   const SingBoxConfigException(String message, {super.details})
@@ -74,6 +76,7 @@ class SingBoxConfigException extends SingBoxException {
 /// The VPN permission (Android) or VPN profile (iOS) has not been granted.
 ///
 /// Call `SingBox.instance.requestVpnPermission()` and retry.
+/// {@category Errors}
 class SingBoxPermissionException extends SingBoxException {
   /// Creates a permission error.
   const SingBoxPermissionException(String message, {super.details})
@@ -88,6 +91,7 @@ class SingBoxPermissionException extends SingBoxException {
 /// [message] contains the exact error reported by the sing-box core or the
 /// operating system, for example
 /// `start service: initialize outbound[0]: missing uuid`.
+/// {@category Errors}
 class SingBoxStartException extends SingBoxException {
   /// Creates a start error.
   const SingBoxStartException(String message, {super.details})
@@ -102,6 +106,7 @@ class SingBoxStartException extends SingBoxException {
 /// Thrown by `SingBox.connect` when the tunnel is still connecting after the
 /// timeout. The tunnel is left as it is: follow
 /// `SingBox.watchConnectionStatus` or call `SingBox.disconnect`.
+/// {@category Errors}
 class SingBoxTimeoutException extends SingBoxException {
   /// Creates a timeout error.
   const SingBoxTimeoutException(String message, {super.details})
@@ -114,6 +119,7 @@ class SingBoxTimeoutException extends SingBoxException {
 /// The operation was superseded, for example a `SingBox.connect` that was
 /// still waiting for the tunnel when `SingBox.disconnect` or another
 /// `SingBox.connect` was called.
+/// {@category Errors}
 class SingBoxCancelledException extends SingBoxException {
   /// Creates a cancellation error.
   const SingBoxCancelledException(String message, {super.details})
@@ -124,6 +130,7 @@ class SingBoxCancelledException extends SingBoxException {
 }
 
 /// The operation needs a running VPN service, but it is stopped.
+/// {@category Errors}
 class SingBoxServiceNotRunningException extends SingBoxException {
   /// Creates a "service not running" error.
   const SingBoxServiceNotRunningException(String message, {super.details})
@@ -134,6 +141,7 @@ class SingBoxServiceNotRunningException extends SingBoxException {
 }
 
 /// The feature is not available on the current platform or OS version.
+/// {@category Errors}
 class SingBoxUnsupportedException extends SingBoxException {
   /// Creates an "unsupported" error.
   const SingBoxUnsupportedException(String message, {super.details})
@@ -143,7 +151,32 @@ class SingBoxUnsupportedException extends SingBoxException {
   String toString() => 'SingBoxUnsupportedException: $message';
 }
 
+/// A subscription could not be downloaded or contained no usable servers.
+///
+/// Thrown by `SingBox.addSubscription` and `SingBox.updateSubscription`;
+/// the failed update is also recorded in `SingBoxSubscription.lastError`.
+/// {@category Errors}
+class SingBoxSubscriptionException extends SingBoxException {
+  /// Creates a subscription error.
+  const SingBoxSubscriptionException(
+    String message, {
+    this.url,
+    this.statusCode,
+    super.details,
+  }) : super(SingBoxErrorCode.subscriptionFailed, message);
+
+  /// The subscription URL.
+  final String? url;
+
+  /// The HTTP status code when the server answered with an error.
+  final int? statusCode;
+
+  @override
+  String toString() => 'SingBoxSubscriptionException: $message';
+}
+
 /// A method was called before `SingBox.instance.initialize()` completed.
+/// {@category Errors}
 class SingBoxNotInitializedException extends SingBoxException {
   /// Creates a "not initialized" error.
   const SingBoxNotInitializedException([
@@ -158,6 +191,7 @@ class SingBoxNotInitializedException extends SingBoxException {
 /// Error codes shared by the Dart and native sides.
 ///
 /// See `doc/platform_channel.md` for the full contract.
+/// {@category Errors}
 abstract final class SingBoxErrorCode {
   /// `initialize` has not been called yet.
   static const notInitialized = 'NOT_INITIALIZED';
@@ -194,4 +228,7 @@ abstract final class SingBoxErrorCode {
 
   /// Any other failure.
   static const internal = 'INTERNAL';
+
+  /// Dart only: a subscription could not be downloaded or parsed.
+  static const subscriptionFailed = 'SUBSCRIPTION_FAILED';
 }

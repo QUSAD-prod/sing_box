@@ -10,17 +10,22 @@
 ///   objects and [SingBoxRuleSets] knows the remote geoip/geosite rule-sets.
 library;
 
-export 'config_builder.dart' show SingBoxConfigBuilder;
+export 'config_builder.dart' show SingBoxConfigBuilder, SingBoxGroupStrategy;
 export 'config_options.dart'
     show
         SingBoxConfigLogLevel,
         SingBoxConfigOptions,
         SingBoxDnsOptions,
         SingBoxDnsStrategy,
+        SingBoxInboundMode,
+        SingBoxLocalProxy,
         SingBoxTunOptions,
         SingBoxTunStack;
 export 'dns_server.dart' show SingBoxDnsServer;
 export 'outbound.dart' show SingBoxOutbound;
-export 'routing_rules.dart' show SingBoxRoutingRules;
+export 'routing_rule.dart'
+    show SingBoxRoutingRule, SingBoxRuleAction, SingBoxRuleNetwork;
+export 'routing_rules.dart'
+    show SingBoxIpVersion, SingBoxRoutingMode, SingBoxRoutingRules;
 export 'rule_sets.dart' show SingBoxRuleSets;
 export 'share_link.dart' show SingBoxShareLink;

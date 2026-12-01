@@ -7,24 +7,36 @@ import 'package:flutter/foundation.dart';
 
 import '../sing_box_platform_interface.dart';
 import 'config/config.dart';
+import 'config/internal/core_features.dart' as core_features;
 import 'exceptions.dart';
+import 'latency_probe.dart';
 import 'models/clash_mode.dart';
 import 'models/connection.dart';
 import 'models/connection_stats.dart';
 import 'models/connection_status.dart';
+import 'models/core.dart';
+import 'models/core_report.dart';
 import 'models/log_entry.dart';
+import 'models/lx_observability.dart';
 import 'models/network_quality.dart';
 import 'models/outbound_group.dart';
 import 'models/ping_result.dart';
+import 'models/rule_set_status.dart';
 import 'models/server_config.dart';
 import 'models/settings.dart';
 import 'models/sing_box_notification.dart';
 import 'models/speed_test_result.dart';
 import 'models/stun_result.dart';
+import 'models/subscription.dart';
+import 'models/system_proxy_status.dart';
 import 'observer/sing_box_observer.dart';
 import 'options.dart';
+import 'rule_set_manager.dart';
 import 'storage.dart';
+import 'subscription_loader.dart';
 import 'utils/validators.dart';
+
+part 'sing_box_extended.dart';
 
 /// The entry point of the plugin: controls the sing-box VPN tunnel.
 ///
@@ -64,8 +76,10 @@ import 'utils/validators.dart';
 class SingBox {
   SingBox._();
 
-  /// The single instance of the plugin API.
-  static final SingBox instance = SingBox._();
+  /// The single instance of the plugin API. It is always a
+  /// [SingBoxExtended]; use [SingBoxExtended.instance] for the members that
+  /// need the sing-box-lx core.
+  static final SingBox instance = SingBoxExtended._();
 
   SingBoxPlatform get _platform => SingBoxPlatform.instance;
 
@@ -75,6 +89,10 @@ class SingBox {
   Future<void>? _initializing;
   SingBoxRuntimeInfo? _runtimeInfo;
   SingBoxObserver _observer = const SingBoxNoOpObserver();
+
+  /// Whether the user observer threw and further callbacks are disabled
+  /// (see [_handleState]); reset by [debugReset].
+  bool _observerBroken = false;
 
   SingBoxConnectionState _state = SingBoxConnectionState.initial;
   final StreamController<SingBoxConnectionState> _stateController =
@@ -88,6 +106,7 @@ class SingBox {
   _StartWaiter? _startWaiter;
 
   /// Default time [connect] waits for the tunnel to connect.
+  /// {@category Connection}
   static const defaultConnectTimeout = Duration(seconds: 30);
 
   /// Options used to generate configurations from share links and outbounds
@@ -95,11 +114,41 @@ class SingBox {
   ///
   /// Changing it does not affect a running tunnel until the next [connect]
   /// or [reapplyRules].
+  /// {@category Config toolkit}
   SingBoxConfigOptions configOptions = const SingBoxConfigOptions();
 
   /// Whether a running tunnel is reloaded automatically when the routing
   /// rules change (bypass/block lists, DNS servers). Defaults to `true`.
+  /// {@category Routing}
   bool reloadOnRulesChange = true;
+
+  /// `User-Agent` for subscriptions without their own
+  /// [SingBoxSubscription.userAgent]. `null` (the default) sends
+  /// `sing-box/<core version>`: providers that look at the User-Agent then
+  /// return a sing-box configuration, share links or base64 links.
+  /// {@category Servers & subscriptions}
+  String? subscriptionUserAgent;
+
+  /// Timeout of one subscription download.
+  /// {@category Servers & subscriptions}
+  Duration subscriptionTimeout = const Duration(seconds: 30);
+
+  /// Whether the plugin downloads the rule-sets of the routing rules itself
+  /// (default `true`): into the working directory, with jsDelivr mirrors for
+  /// GitHub, refreshed after [SingBoxConfigOptions.ruleSetUpdateInterval].
+  /// Generated configurations then read local files, and rules whose
+  /// rule-sets could not be downloaded yet are left out instead of making
+  /// the start fail (see [getRuleSets], [updateRuleSets]).
+  ///
+  /// With `false` sing-box downloads remote rule-sets itself and aborts the
+  /// start when the first download of one fails.
+  /// {@category Routing}
+  bool manageRuleSets = true;
+
+  RuleSetManager? _ruleSets;
+
+  final _subscriptionChanges =
+      StreamController<List<SingBoxSubscription>>.broadcast();
 
   // ===========================================================================
   // Lifecycle
@@ -145,19 +194,30 @@ class SingBox {
     _observer.info('Initializing sing_box');
     try {
       _runtimeInfo = await _platform.initialize(options);
+      // The parsers target the linked core from now on.
+      core_features.linkedCore = _runtimeInfo!.core;
       _state = SingBoxConnectionState(status: _runtimeInfo!.status);
       await _stateSubscription?.cancel();
       _stateSubscription = _platform.watchState().listen(
         _handleState,
-        onError: (Object e, StackTrace s) =>
-            _observer.error('Status stream error', e, s),
+        onError:
+            (Object e, StackTrace s) =>
+                _observer.error('Status stream error', e, s),
       );
       await _notificationSubscription?.cancel();
       _notificationSubscription = _platform.watchNotifications().listen(
         _observer.onNotification,
-        onError: (Object e, StackTrace s) =>
-            _observer.error('Notification stream error', e, s),
+        onError:
+            (Object e, StackTrace s) =>
+                _observer.error('Notification stream error', e, s),
       );
+      final workingDirectory = _runtimeInfo!.workingDirectory;
+      if (workingDirectory != null && workingDirectory.isNotEmpty) {
+        _ruleSets = RuleSetManager(
+          Directory('$workingDirectory/rule-sets'),
+          onWarning: (message, data) => _observer.warning(message, data),
+        );
+      }
       _isInitialized = true;
       _observer.info('sing_box initialized', {
         'singBoxVersion': _runtimeInfo!.singBoxVersion,
@@ -177,6 +237,24 @@ class SingBox {
     }
     if (settings.autoConnectOnStart && !_state.status.isActive) {
       unawaited(_autoConnect());
+    }
+    unawaited(_autoUpdateSubscriptions());
+    unawaited(_autoUpdateRuleSets());
+  }
+
+  Future<void> _autoUpdateRuleSets() async {
+    try {
+      await updateRuleSets();
+    } on Object catch (e, s) {
+      _observer.error('Automatic rule-set update failed', e, s);
+    }
+  }
+
+  Future<void> _autoUpdateSubscriptions() async {
+    try {
+      await updateSubscriptions(onlyStale: true);
+    } on Object catch (e, s) {
+      _observer.error('Automatic subscription update failed', e, s);
     }
   }
 
@@ -201,16 +279,29 @@ class SingBox {
     final previous = _state;
     _state = state;
     if (state.status != SingBoxConnectionStatus.connected) _lastStats = null;
-    if (previous.status != state.status) {
-      _observer.onStatusChanged(state.status.name);
-    }
-    if (previous != state) {
-      _observer.onConnectionStateChanged(state);
-      if (state.error != null && state.error != previous.error) {
-        _observer.onConnectionError(state.error!);
+    try {
+      if (!_observerBroken) {
+        if (previous.status != state.status) {
+          _observer.onStatusChanged(state.status.name);
+        }
+        if (previous != state) {
+          _observer.onConnectionStateChanged(state);
+          if (state.error != null && state.error != previous.error) {
+            _observer.onConnectionError(state.error!);
+          }
+        }
       }
+    } on Object catch (e, s) {
+      // A throwing observer must never break the state machine: report once,
+      // then stop delivering callbacks to it.
+      _observerBroken = true;
+      debugPrint(
+        'sing_box: the observer threw, further callbacks are '
+        'disabled: $e\n$s',
+      );
+    } finally {
+      _stateController.add(state);
     }
-    _stateController.add(state);
   }
 
   void _ensureInitialized() {
@@ -227,13 +318,23 @@ class SingBox {
     _isInitialized = false;
     _initializing = null;
     _runtimeInfo = null;
+    core_features.linkedCore = SingBoxCore.standard;
+    await _ruleSets?.dispose();
+    _ruleSets = null;
+    manageRuleSets = true;
     _state = SingBoxConnectionState.initial;
     _lastStats = null;
     _observer = const SingBoxNoOpObserver();
+    _observerBroken = false;
     configOptions = const SingBoxConfigOptions();
     reloadOnRulesChange = true;
+    subscriptionUserAgent = null;
+    subscriptionTimeout = const Duration(seconds: 30);
     _mutation = Future<void>.value();
     _serviceQueue = Future<void>.value();
+    _probeCoreQueue = Future<void>.value();
+    _connectGeneration = 0;
+    _statsStream = null;
     _startWaiter?.cancel();
     _startWaiter = null;
   }
@@ -244,6 +345,13 @@ class SingBox {
 
   /// Returns the operating system name and version, e.g. `Android 15`.
   Future<String?> getPlatformVersion() => _platform.getPlatformVersion();
+
+  /// The core linked into the app ([SingBoxCore.standard] until
+  /// [initialize] completes).
+  SingBoxCore get core => _runtimeInfo?.core ?? SingBoxCore.standard;
+
+  /// Whether the linked [core] has [feature].
+  bool supports(SingBoxCoreFeature feature) => core.supports(feature);
 
   /// Returns the version of the bundled sing-box core, e.g. `1.14.4`.
   Future<String> getSingBoxVersion() async {
@@ -287,21 +395,83 @@ class SingBox {
   /// several outbounds are wrapped into a selector.
   ///
   /// Throws a [SingBoxConfigException] when [input] cannot be understood.
+  /// {@category Connection}
   Future<String> buildConfig(
     String input, {
     SingBoxRoutingRules? rules,
     SingBoxConfigOptions? options,
     bool applyRules = true,
     String? selectedTag,
-  }) async {
-    final effectiveRules = rules ?? await getRoutingRules();
-    return _build(
+  }) {
+    return _buildForConnect(
       input,
-      rules: effectiveRules,
-      options: options ?? configOptions,
+      rules: rules,
+      options: options,
       applyRules: applyRules,
       selectedTag: selectedTag,
     );
+  }
+
+  /// [buildConfig] plus the internal [groupStrategy] used by
+  /// `SingBoxExtended.connectToServers`.
+  Future<String> _buildForConnect(
+    String input, {
+    SingBoxRoutingRules? rules,
+    SingBoxConfigOptions? options,
+    bool applyRules = true,
+    String? selectedTag,
+    SingBoxGroupStrategy? groupStrategy,
+  }) async {
+    final effectiveRules = rules ?? await getRoutingRules();
+    final effectiveOptions = options ?? configOptions;
+    return _build(
+      input,
+      rules: effectiveRules,
+      options: effectiveOptions,
+      applyRules: applyRules,
+      selectedTag: selectedTag,
+      ruleSetPaths: await _prepareRuleSets(effectiveRules, effectiveOptions),
+      groupStrategy: groupStrategy,
+    );
+  }
+
+  /// Downloads the rule-sets of [rules] that are missing and returns tag →
+  /// file for the available ones, or `null` when the core should download
+  /// them itself ([manageRuleSets] is off or no working directory is known).
+  Future<Map<String, String>?> _prepareRuleSets(
+    SingBoxRoutingRules rules,
+    SingBoxConfigOptions options,
+  ) async {
+    final manager = _ruleSets;
+    if (!manageRuleSets || manager == null) return null;
+    final urls = SingBoxConfigBuilder(options).ruleSetUrls(rules);
+    if (urls.isEmpty) return const {};
+    final paths = await manager.prepare(
+      urls,
+      maxAge: options.ruleSetUpdateInterval,
+    );
+    final missing = urls.keys.where((tag) => !paths.containsKey(tag));
+    if (missing.isNotEmpty) {
+      _observer.warning('Rules left out until their rule-sets download', {
+        'ruleSets': missing.join(', '),
+      });
+    }
+    return paths;
+  }
+
+  /// Throws a [SingBoxConfigException] when an outbound or endpoint of
+  /// [items] needs sing-box-lx features the linked [core] lacks.
+  void _requireCore(List<Object?> items) {
+    for (final item in items) {
+      if (item is! Map) continue;
+      final error = core_features.unsupportedByCore(
+        Map<String, dynamic>.from(item),
+        core,
+      );
+      if (error != null) {
+        throw SingBoxConfigException('${item['tag'] ?? item['type']}: $error');
+      }
+    }
   }
 
   String _build(
@@ -310,6 +480,8 @@ class SingBox {
     required SingBoxConfigOptions options,
     required bool applyRules,
     String? selectedTag,
+    Map<String, String>? ruleSetPaths,
+    SingBoxGroupStrategy? groupStrategy,
   }) {
     final trimmed = input.trim();
     if (trimmed.isEmpty) {
@@ -328,34 +500,63 @@ class SingBox {
             map.containsKey('inbounds') ||
             map.containsKey('route') ||
             map.containsKey('endpoints');
+        _requireCore(
+          isFull
+              ? [
+                ...?(map['outbounds'] as List?),
+                ...?(map['endpoints'] as List?),
+              ]
+              : [map],
+        );
         if (isFull) {
           return jsonEncode(
-            applyRules ? builder.apply(map, rules: rules) : map,
+            applyRules
+                ? builder.apply(map, rules: rules, ruleSetPaths: ruleSetPaths)
+                : map,
           );
         }
         return jsonEncode(
-          builder.build([map], rules: rules, selectedTag: selectedTag),
+          builder.build(
+            [map],
+            rules: rules,
+            selectedTag: selectedTag,
+            ruleSetPaths: ruleSetPaths,
+            groupStrategy: groupStrategy ?? SingBoxGroupStrategy.urlTest,
+          ),
         );
       }
-      if (trimmed.startsWith('[')) {
+      // A WireGuard `.conf` starts with `[Interface]`, not a JSON array.
+      if (trimmed.startsWith('[') &&
+          !SingBoxShareLink.isWireGuardConfig(trimmed)) {
         final decoded = jsonDecode(trimmed);
         if (decoded is! List) {
           throw const SingBoxConfigException('Expected a JSON array.');
         }
-        final outbounds = decoded
-            .whereType<Map<dynamic, dynamic>>()
-            .map(Map<String, dynamic>.from)
-            .toList();
+        final outbounds =
+            decoded
+                .whereType<Map<dynamic, dynamic>>()
+                .map(Map<String, dynamic>.from)
+                .toList();
         if (outbounds.isEmpty) {
           throw const SingBoxConfigException('The outbound list is empty.');
         }
+        _requireCore(outbounds);
         return jsonEncode(
-          builder.build(outbounds, rules: rules, selectedTag: selectedTag),
+          builder.build(
+            outbounds,
+            rules: rules,
+            selectedTag: selectedTag,
+            ruleSetPaths: ruleSetPaths,
+            groupStrategy: groupStrategy ?? SingBoxGroupStrategy.urlTest,
+          ),
         );
       }
       final outbounds = SingBoxShareLink.parseSubscription(trimmed);
       if (outbounds.isEmpty) {
-        // Surface the parser's error for a single link.
+        // Surface the parser's error for a single link or `.conf` file.
+        if (SingBoxShareLink.isWireGuardConfig(trimmed)) {
+          SingBoxShareLink.parseWireGuardConfig(trimmed);
+        }
         if (!trimmed.contains('\n')) SingBoxShareLink.parse(trimmed);
         throw const SingBoxConfigException(
           'No supported share links or JSON configuration found.',
@@ -366,6 +567,8 @@ class SingBox {
           outbounds.map((o) => o.json).toList(),
           rules: rules,
           selectedTag: selectedTag,
+          ruleSetPaths: ruleSetPaths,
+          groupStrategy: groupStrategy ?? SingBoxGroupStrategy.urlTest,
         ),
       );
     } on SingBoxException {
@@ -383,6 +586,7 @@ class SingBox {
 
   /// Whether the VPN permission (Android) or the VPN profile (iOS) is
   /// granted.
+  /// {@category Settings}
   Future<bool> hasVpnPermission() {
     _ensureInitialized();
     return _platform.hasVpnPermission();
@@ -394,6 +598,7 @@ class SingBox {
   /// "Add VPN Configurations" alert while installing the VPN profile.
   /// Returns whether the permission is granted afterwards. [connect] calls
   /// this automatically when needed.
+  /// {@category Settings}
   Future<bool> requestVpnPermission() {
     _ensureInitialized();
     return _platform.requestVpnPermission();
@@ -401,12 +606,14 @@ class SingBox {
 
   /// Whether the app may post notifications (Android 13+ requires a runtime
   /// permission for the VPN status notification to be visible).
+  /// {@category Settings}
   Future<bool> hasNotificationPermission() {
     _ensureInitialized();
     return _platform.hasNotificationPermission();
   }
 
   /// Requests the notification permission. Returns whether it is granted.
+  /// {@category Settings}
   Future<bool> requestNotificationPermission() {
     _ensureInitialized();
     return _platform.requestNotificationPermission();
@@ -415,6 +622,7 @@ class SingBox {
   /// Opens the system VPN settings. On Android this is where the user enables
   /// *Always-on VPN* and *Block connections without VPN* (kill switch); on
   /// iOS it opens the app's settings page.
+  /// {@category Settings}
   Future<void> openVpnSettings() {
     _ensureInitialized();
     return _platform.openVpnSettings();
@@ -424,6 +632,7 @@ class SingBox {
   /// VPN on/off toggle that uses the last configuration). Enables the tile
   /// (`SingBoxSettings.quickSettingsTile`) first. Returns
   /// [SingBoxQuickTileResult.unsupported] on iOS and older Android versions.
+  /// {@category Settings}
   Future<SingBoxQuickTileResult> requestAddQuickSettingsTile({
     String? label,
   }) async {
@@ -444,12 +653,15 @@ class SingBox {
   // ===========================================================================
 
   /// The current tunnel status (cached, updated in real time).
+  /// {@category Connection}
   SingBoxConnectionStatus get status => _state.status;
 
   /// The current tunnel state including start time and last error.
+  /// {@category Connection}
   SingBoxConnectionState get state => _state;
 
   /// Whether the tunnel is connected.
+  /// {@category Connection}
   bool get isConnected => _state.status == SingBoxConnectionStatus.connected;
 
   /// Starts the VPN with [config] (share link(s), outbound JSON or a complete
@@ -474,6 +686,7 @@ class SingBox {
   ///
   /// Throws [SingBoxConfigException], [SingBoxPermissionException] or another
   /// [SingBoxException].
+  /// {@category Connection}
   Future<void> connect(
     String config, {
     SingBoxRoutingRules? rules,
@@ -504,16 +717,18 @@ class SingBox {
     String? selectedTag,
     required bool waitUntilConnected,
     required Duration timeout,
+    SingBoxGroupStrategy? groupStrategy,
     Future<void> Function()? onRequested,
   }) async {
     _ensureInitialized();
     final generation = _supersede();
-    final finalConfig = await buildConfig(
+    final finalConfig = await _buildForConnect(
       config,
       rules: rules,
       options: options,
       applyRules: applyRules,
       selectedTag: selectedTag,
+      groupStrategy: groupStrategy,
     );
     await _startTunnel(
       finalConfig,
@@ -536,6 +751,7 @@ class SingBox {
   /// active server.
   ///
   /// [waitUntilConnected] and [timeout] work as in [connect].
+  /// {@category Connection}
   Future<void> connectToServer(
     SingBoxServerConfig server, {
     bool requestPermission = true,
@@ -552,6 +768,7 @@ class SingBox {
   /// Connects to the active server profile (see [setActiveServerConfig]).
   ///
   /// Throws a [SingBoxConfigException] when no active server is set.
+  /// {@category Connection}
   Future<void> connectToActiveServer({
     bool requestPermission = true,
     bool waitUntilConnected = true,
@@ -574,15 +791,34 @@ class SingBox {
   /// `urltest` member ([SingBoxConfigBuilder.autoTag]).
   ///
   /// Switching between them later is instant with [selectOutbound] - no
-  /// reconnect needed. Disabled profiles and complete configs are skipped.
+  /// reconnect needed. Disabled profiles, complete configs and profiles that
+  /// need sing-box-lx features the linked [core] lacks are skipped.
   /// [selectedId] selects a profile initially (default: automatic selection
   /// by latency). [waitUntilConnected] and [timeout] work as in [connect].
+  /// {@category Connection}
   Future<void> connectToServers(
     List<SingBoxServerConfig> servers, {
     String? selectedId,
     bool requestPermission = true,
     bool waitUntilConnected = true,
     Duration timeout = defaultConnectTimeout,
+  }) => _connectToServers(
+    servers,
+    selectedId: selectedId,
+    requestPermission: requestPermission,
+    waitUntilConnected: waitUntilConnected,
+    timeout: timeout,
+  );
+
+  /// [connectToServers] with the automatic group strategy of
+  /// `SingBoxExtended.connectToServers`.
+  Future<void> _connectToServers(
+    List<SingBoxServerConfig> servers, {
+    String? selectedId,
+    required bool requestPermission,
+    required bool waitUntilConnected,
+    required Duration timeout,
+    SingBoxGroupStrategy? groupStrategy,
   }) async {
     final outbounds = <Map<String, dynamic>>[];
     final usedTags = <String>{};
@@ -591,6 +827,10 @@ class SingBox {
       if (!server.enabled) continue;
       final outbound = server.outbound;
       if (outbound == null) continue;
+      if (core_features.unsupportedByCore(outbound, core) case final error?) {
+        _observer.warning('Skipping server ${server.name}: $error');
+        continue;
+      }
       var tag = server.name.isNotEmpty ? server.name : server.id;
       if (_reservedTags.contains(tag) || usedTags.contains(tag)) {
         var index = 2;
@@ -605,7 +845,8 @@ class SingBox {
     }
     if (outbounds.isEmpty) {
       throw const SingBoxConfigException(
-        'None of the servers can be combined (all disabled or complete configs).',
+        'None of the servers can be combined (all disabled, complete configs '
+        'or needing the sing-box-lx core).',
       );
     }
     await _connect(
@@ -614,6 +855,7 @@ class SingBox {
       requestPermission: requestPermission,
       waitUntilConnected: waitUntilConnected,
       timeout: timeout,
+      groupStrategy: groupStrategy,
       onRequested: selectedId == null ? null : () => _setActiveId(selectedId),
     );
   }
@@ -637,6 +879,17 @@ class SingBox {
       throw const SingBoxCancelledException(
         'The connection request was superseded.',
       );
+    }
+  }
+
+  /// Whether [config] has a TUN inbound; `true` when it cannot be decoded
+  /// (sing-box reports the problem).
+  static bool _hasTun(String config) {
+    try {
+      final json = jsonDecode(config);
+      return json is! Map || SingBoxConfigBuilder.hasTunInbound(json);
+    } on FormatException {
+      return true;
     }
   }
 
@@ -672,7 +925,16 @@ class SingBox {
           }
           _checkGeneration(generation);
         }
-        if (!await _platform.hasVpnPermission()) {
+        final vpn = _hasTun(config);
+        if (!vpn && defaultTargetPlatform == TargetPlatform.iOS) {
+          throw const SingBoxUnsupportedException(
+            'iOS runs sing-box only inside the Packet Tunnel extension, which '
+            'is always a VPN: a configuration without a TUN inbound '
+            '(proxy-only mode) cannot run. Use SingBoxConfigOptions.localProxy '
+            'next to the TUN instead.',
+          );
+        }
+        if (vpn && !await _platform.hasVpnPermission()) {
           final granted =
               requestPermission && await _platform.requestVpnPermission();
           if (!granted) {
@@ -683,6 +945,24 @@ class SingBox {
         }
         final settings = await getSettings();
         _checkGeneration(generation);
+        if (_state.status.isActive) {
+          // Android runs VPN and proxy-only configurations in different
+          // services: switching needs a restart instead of a reload.
+          final running = await _platform.getLastConfig();
+          if (running != null && _hasTun(running) != vpn) {
+            _observer.info('Restarting to switch between VPN and proxy-only');
+            await _platform.stop();
+            try {
+              await waitForStatus(
+                SingBoxConnectionStatus.disconnected,
+                timeout: const Duration(seconds: 10),
+              );
+            } on TimeoutException {
+              _observer.warning('The previous session is still stopping');
+            }
+            _checkGeneration(generation);
+          }
+        }
         final wasConnected = _state.status == SingBoxConnectionStatus.connected;
         if (waitUntilConnected && !wasConnected) {
           waiter = _startWaiter = _StartWaiter(_stateController.stream, _state);
@@ -690,7 +970,8 @@ class SingBox {
         _observer.onConnect(config);
         await _platform.start(
           config,
-          disableMemoryLimit: settings.disableMemoryLimit,
+          oomKiller: settings.effectiveOomKiller,
+          memoryLimit: settings.memoryLimitMb * 1024 * 1024,
         );
         _observer.info(
           wasConnected ? 'Tunnel reloaded' : 'Tunnel start requested',
@@ -703,9 +984,11 @@ class SingBox {
       pending.requested();
       await pending.outcome.timeout(
         timeout,
-        onTimeout: () => throw SingBoxTimeoutException(
-          'The tunnel did not connect within ${timeout.inSeconds} s.',
-        ),
+        onTimeout:
+            () =>
+                throw SingBoxTimeoutException(
+                  'The tunnel did not connect within ${timeout.inSeconds} s.',
+                ),
       );
       _observer.info('Tunnel connected');
     } on SingBoxCancelledException {
@@ -725,6 +1008,7 @@ class SingBox {
   ///
   /// Completes when the stop was requested; a [connect] that is still
   /// waiting for the tunnel throws a [SingBoxCancelledException].
+  /// {@category Connection}
   Future<void> disconnect() async {
     _ensureInitialized();
     _supersede();
@@ -745,6 +1029,7 @@ class SingBox {
   ///
   /// [timeout] limits the wait for the stop; [waitUntilConnected] and
   /// [connectTimeout] work as in [connect].
+  /// {@category Connection}
   Future<void> restart({
     Duration timeout = const Duration(seconds: 10),
     bool waitUntilConnected = true,
@@ -760,10 +1045,16 @@ class SingBox {
     }
     if (_state.status != SingBoxConnectionStatus.disconnected) {
       await _stopTunnel();
-      await waitForStatus(
-        SingBoxConnectionStatus.disconnected,
-        timeout: timeout,
-      );
+      try {
+        await waitForStatus(
+          SingBoxConnectionStatus.disconnected,
+          timeout: timeout,
+        );
+      } on TimeoutException {
+        throw SingBoxTimeoutException(
+          'The tunnel did not stop within $timeout.',
+        );
+      }
     }
     await _startTunnel(
       config,
@@ -781,6 +1072,7 @@ class SingBox {
   /// a [SingBoxConfigException] when sing-box rejects [config] and a
   /// [SingBoxStartException] when the core fails to start with it (the
   /// tunnel is stopped then and the error is reported in [state]).
+  /// {@category Connection}
   Future<void> reload([String? config]) {
     _ensureInitialized();
     return _platform.reload(config);
@@ -792,6 +1084,7 @@ class SingBox {
   /// When connected, the running tunnel is reloaded in place (no VPN
   /// interface restart, so no permission prompts and minimal downtime);
   /// otherwise this is the same as [connect].
+  /// {@category Connection}
   Future<void> switchServer(String config) async {
     _ensureInitialized();
     if (!_state.status.isActive) {
@@ -800,13 +1093,14 @@ class SingBox {
     }
     final finalConfig = await buildConfig(config);
     await _platform.checkConfig(finalConfig);
-    await _platform.reload(finalConfig);
+    await _serviceOperation(() => _platform.reload(finalConfig));
     await _rememberInput(config, applyRules: true);
   }
 
   /// Rebuilds the configuration from the last [connect] input with the
   /// current routing rules and [configOptions], and reloads the running
   /// tunnel. Does nothing when disconnected.
+  /// {@category Connection}
   Future<void> reapplyRules() async {
     _ensureInitialized();
     if (!_state.status.isActive) return;
@@ -822,7 +1116,7 @@ class SingBox {
       selectedTag: last?['selectedTag'] as String?,
     );
     await _platform.checkConfig(config);
-    await _platform.reload(config);
+    await _serviceOperation(() => _platform.reload(config));
     _observer.info('Routing rules re-applied');
   }
 
@@ -834,18 +1128,20 @@ class SingBox {
     return _storage.writeJson(SingBoxStorage.keyLastInput, {
       'input': input,
       'applyRules': applyRules,
-      'selectedTag': ?selectedTag,
+      if (selectedTag != null) 'selectedTag': selectedTag,
     });
   }
 
   /// Returns the last configuration passed to the native side (the final,
   /// generated config), or `null`.
+  /// {@category Connection}
   Future<String?> getLastConfig() {
     _ensureInitialized();
     return _platform.getLastConfig();
   }
 
   /// Queries the tunnel status from the native side.
+  /// {@category Connection}
   Future<SingBoxConnectionStatus> getConnectionStatus() async {
     _ensureInitialized();
     try {
@@ -857,12 +1153,14 @@ class SingBox {
   }
 
   /// Emits the tunnel status: the current value first, then every change.
+  /// {@category Connection}
   Stream<SingBoxConnectionStatus> watchConnectionStatus() =>
       watchConnectionState().map((state) => state.status).distinct();
 
   /// Emits the full tunnel state: the current value first, then every
   /// change. Use it to show the connection time ([SingBoxConnectionState.startedAt])
   /// or the error that stopped the tunnel ([SingBoxConnectionState.error]).
+  /// {@category Connection}
   Stream<SingBoxConnectionState> watchConnectionState() {
     _ensureInitialized();
     // The current state is emitted and the live stream subscribed in the
@@ -886,6 +1184,7 @@ class SingBox {
 
   /// Completes when the tunnel reaches [status], or throws a
   /// [TimeoutException] after [timeout].
+  /// {@category Connection}
   Future<void> waitForStatus(
     SingBoxConnectionStatus status, {
     Duration timeout = const Duration(seconds: 30),
@@ -896,6 +1195,7 @@ class SingBox {
   }
 
   /// Same as [watchConnectionStatus].
+  /// {@category Connection}
   @Deprecated('Use watchConnectionStatus() instead.')
   Stream<SingBoxConnectionStatus> watchSingBoxConnectionStatus() =>
       watchConnectionStatus();
@@ -906,17 +1206,27 @@ class SingBox {
 
   /// Real-time traffic statistics, about once per second while connected.
   /// [SingBoxConnectionStats.duration] is filled from the session start time.
+  /// {@category Diagnostics}
   Stream<SingBoxConnectionStats> watchConnectionStats() {
     _ensureInitialized();
-    return _platform.watchStats().map((stats) {
-      final withDuration = stats.copyWith(duration: _state.duration);
-      _lastStats = withDuration;
-      _observer.onConnectionStatsChanged(withDuration);
-      return withDuration;
-    });
+    // One internal listener for the side effects (observer, cache), the
+    // public stream is a cached broadcast: otherwise every Dart listener
+    // would re-run them.
+    return _statsStream ??=
+        _platform.watchStats().map((stats) {
+          final withDuration = stats.copyWith(duration: _state.duration);
+          _lastStats = withDuration;
+          _observer.onConnectionStatsChanged(withDuration);
+          return withDuration;
+        }).asBroadcastStream();
   }
 
+  /// The cached stats stream of [watchConnectionStats] (single native
+  /// subscription for any number of Dart listeners).
+  Stream<SingBoxConnectionStats>? _statsStream;
+
   /// Same as [watchConnectionStats].
+  /// {@category Diagnostics}
   @Deprecated('Use watchConnectionStats() instead.')
   Stream<SingBoxConnectionStats> watchSingBoxConnectionStats() =>
       watchConnectionStats();
@@ -924,6 +1234,7 @@ class SingBox {
   /// Returns the latest statistics. Waits up to [timeout] for a fresh sample
   /// when none was received yet; returns [SingBoxConnectionStats.empty] when
   /// disconnected.
+  /// {@category Diagnostics}
   Future<SingBoxConnectionStats> getConnectionStats({
     Duration timeout = const Duration(seconds: 3),
   }) async {
@@ -940,6 +1251,7 @@ class SingBox {
   }
 
   /// Raw log events of the core (batches, reset, clear, default level).
+  /// {@category Diagnostics}
   Stream<SingBoxLogEvent> watchLogEvents() {
     _ensureInitialized();
     return _platform.watchLogEvents();
@@ -947,6 +1259,7 @@ class SingBox {
 
   /// Log entries of the core, one by one. The first batch after subscribing
   /// contains the lines buffered by the core so far.
+  /// {@category Diagnostics}
   Stream<SingBoxLogEntry> watchLogs() => watchLogEvents().expand(
     (event) =>
         event is SingBoxLogBatch ? event.entries : const <SingBoxLogEntry>[],
@@ -954,6 +1267,7 @@ class SingBox {
 
   /// The log as a growing list (newest last, at most [maxEntries]), handling
   /// resets and clears - convenient for a log screen.
+  /// {@category Diagnostics}
   Stream<List<SingBoxLogEntry>> watchLogBuffer({int maxEntries = 1000}) {
     final buffer = <SingBoxLogEntry>[];
     return watchLogEvents().map((event) {
@@ -973,6 +1287,7 @@ class SingBox {
   }
 
   /// Clears the log buffer of the core.
+  /// {@category Diagnostics}
   Future<void> clearLogs() {
     _ensureInitialized();
     return _platform.clearLogs();
@@ -980,6 +1295,7 @@ class SingBox {
 
   /// Notifications emitted by the sing-box core (for example rule-set update
   /// failures).
+  /// {@category Diagnostics}
   Stream<SingBoxNotification> watchNotifications() {
     _ensureInitialized();
     return _platform.watchNotifications();
@@ -991,6 +1307,7 @@ class SingBox {
 
   /// The `selector`/`urltest` groups of the running configuration, updated
   /// on every selection change and URL test.
+  /// {@category Connection}
   Stream<List<SingBoxOutboundGroup>> watchGroups() {
     _ensureInitialized();
     return _platform.watchGroups();
@@ -998,6 +1315,7 @@ class SingBox {
 
   /// All outbounds of the running configuration with their latest URL test
   /// results.
+  /// {@category Connection}
   Stream<List<SingBoxOutboundItem>> watchOutbounds() {
     _ensureInitialized();
     return _platform.watchOutbounds();
@@ -1008,6 +1326,7 @@ class SingBox {
   ///
   /// With configs produced by [SingBoxConfigBuilder] the group tag is
   /// [SingBoxConfigBuilder.proxyTag].
+  /// {@category Connection}
   Future<void> selectOutbound(String groupTag, String outboundTag) {
     _ensureInitialized();
     return _platform.selectOutbound(groupTag, outboundTag);
@@ -1015,34 +1334,372 @@ class SingBox {
 
   /// Starts a URL test of a group (all members) or of a single outbound.
   /// Results arrive through [watchGroups] and [watchOutbounds].
+  /// {@category Connection}
   Future<void> urlTest(String tag) {
     _ensureInitialized();
     return _platform.urlTest(tag);
   }
 
   /// Persists the UI expansion state of a group.
+  /// {@category Connection}
   Future<void> setGroupExpand(String groupTag, bool expand) {
     _ensureInitialized();
     return _platform.setGroupExpand(groupTag, expand);
   }
 
-  /// Measures the latency of the outbound [tag] through the running tunnel
-  /// with an HTTP request through the proxy.
+  /// Measures the latency of the outbound [tag] of the running tunnel.
   ///
-  /// When [tag] belongs to a `urltest` group (such as
-  /// [SingBoxConfigBuilder.autoTag]) the group is tested, so its configured
-  /// URL is used ([SingBoxConfigOptions.urlTestUrl]); libbox tests other
-  /// outbounds against its built-in default URL
-  /// (`https://www.gstatic.com/generate_204`).
+  /// The proxy methods (default [SingBoxPingMethod.proxyHead]) send an HTTP
+  /// request to [SingBoxConfigOptions.urlTestUrl] through the outbound, using
+  /// the latency probe route of the configuration (see
+  /// [SingBoxConfigBuilder.probeTargets]): no local port is opened. When the
+  /// configuration has no probe routes (a complete config used with
+  /// `applyRules: false`) or the app itself is not routed through the tunnel
+  /// (Android `bypassApps` / `proxyApps`), sing-box's own URL test is used
+  /// instead ([SingBoxPingMethod.proxyHead]; for a single outbound with
+  /// libbox's default URL `https://www.gstatic.com/generate_204`).
+  ///
+  /// [SingBoxPingMethod.tcp] and [SingBoxPingMethod.icmp] measure the path to
+  /// the outbound's server outside the tunnel.
+  /// {@category Diagnostics}
   Future<SingBoxPingResult> pingOutbound(
     String tag, {
+    SingBoxPingMethod method = SingBoxPingMethod.proxyHead,
     Duration timeout = const Duration(seconds: 15),
   }) async {
     _ensureInitialized();
     if (!isConnected) {
-      return SingBoxPingResult.failure('Not connected to VPN', tag: tag);
+      return SingBoxPingResult.failure(
+        'Not connected to VPN',
+        tag: tag,
+        method: method,
+      );
     }
-    final address = await _serverAddressOf(tag);
+    return _pingTag(tag, await _runningConfig(), method, timeout);
+  }
+
+  /// Measures the latency of the server profile [server]; see [pingServers].
+  /// {@category Diagnostics}
+  Future<SingBoxPingResult> ping(
+    SingBoxServerConfig server, {
+    SingBoxPingMethod method = SingBoxPingMethod.proxyHead,
+    Duration timeout = const Duration(seconds: 5),
+  }) => pingServers([server], method: method, timeout: timeout).first;
+
+  /// Measures the latency of several server profiles, at most [concurrency]
+  /// at a time, and emits one result per profile (with
+  /// [SingBoxPingResult.serverId] set) as soon as it is known. Disabled
+  /// profiles are measured as well; filter them out beforehand if needed.
+  ///
+  /// [method] (see [SingBoxPingMethod]):
+  ///
+  /// * [SingBoxPingMethod.proxyHead] (default) / [SingBoxPingMethod.proxyGet]:
+  ///   an HTTP request to [SingBoxConfigOptions.urlTestUrl] through the
+  ///   server, timed until the response headers arrive. While the tunnel is
+  ///   **connected** the profiles of the running configuration are measured
+  ///   through it ([pingOutbound]) and the others fail (connect with
+  ///   [connectToServers] to have them all); while it is **stopped** a
+  ///   temporary core without TUN is started in the app for the measurement.
+  ///   Works for every protocol, UDP based ones included.
+  /// * [SingBoxPingMethod.tcp]: the TCP handshake with the server; fails for
+  ///   UDP based protocols (Hysteria, TUIC, WireGuard, QUIC transports).
+  /// * [SingBoxPingMethod.icmp]: an ICMP echo; many servers do not answer.
+  ///
+  /// TCP and ICMP bypass the tunnel and resolve the server name with the
+  /// underlying network. [timeout] applies to every single measurement.
+  /// {@category Diagnostics}
+  Stream<SingBoxPingResult> pingServers(
+    Iterable<SingBoxServerConfig> servers, {
+    SingBoxPingMethod method = SingBoxPingMethod.proxyHead,
+    int concurrency = 8,
+    Duration timeout = const Duration(seconds: 5),
+  }) {
+    _ensureInitialized();
+    if (concurrency < 1) {
+      throw ArgumentError.value(concurrency, 'concurrency', 'Must be >= 1');
+    }
+    final queue = servers.toList();
+    var cancelled = false;
+    late final StreamController<SingBoxPingResult> controller;
+
+    Future<void> each(
+      List<SingBoxServerConfig> items,
+      Future<SingBoxPingResult> Function(SingBoxServerConfig server) measure,
+    ) async {
+      var next = 0;
+      Future<void> worker() async {
+        while (!cancelled && next < items.length) {
+          final result = await measure(items[next++]);
+          if (!cancelled) controller.add(result);
+        }
+      }
+
+      await Future.wait([
+        for (var i = 0; i < math.min(concurrency, items.length); i++) worker(),
+      ]);
+    }
+
+    Future<void> run() async {
+      try {
+        if (!method.isProxy) {
+          await each(
+            queue,
+            (server) => _pingProfileNatively(server, method, timeout),
+          );
+        } else if (isConnected) {
+          final config = await _runningConfig();
+          final tags = _outboundTagsByServer(config);
+          await each(queue, (server) async {
+            final tag =
+                tags[_serverKey(server.protocol, server.server, server.port)];
+            if (tag == null) {
+              return SingBoxPingResult.failure(
+                'Not part of the running configuration',
+                address: server.server,
+                serverId: server.id,
+                method: method,
+              );
+            }
+            return (await _pingTag(
+              tag,
+              config,
+              method,
+              timeout,
+            )).forServer(server.id);
+          });
+        } else if (!_state.status.isActive) {
+          await _pingWithProbeCore(
+            queue,
+            method,
+            timeout,
+            each,
+            (result) => controller.add(result),
+            () => cancelled,
+          );
+        } else {
+          for (final server in queue) {
+            controller.add(
+              SingBoxPingResult.failure(
+                'The VPN is starting or stopping',
+                address: server.server,
+                serverId: server.id,
+                method: method,
+              ),
+            );
+          }
+        }
+      } on Object catch (e, s) {
+        // A failure here must still close the stream: otherwise consumers
+        // wait forever for a result or an error that never comes.
+        if (!controller.isClosed) controller.addError(e, s);
+      } finally {
+        await controller.close();
+      }
+    }
+
+    controller = StreamController<SingBoxPingResult>(
+      onListen: () => unawaited(run()),
+      onCancel: () => cancelled = true,
+    );
+    return controller.stream;
+  }
+
+  static const _udpProtocols = {'hysteria', 'hysteria2', 'tuic', 'wireguard'};
+
+  /// Profiles measured by one probe core at most.
+  static const _probeCoreBatch = 64;
+
+  Future<void> _probeCoreQueue = Future<void>.value();
+
+  static String _serverKey(String type, String server, int port) =>
+      '$type|${server.toLowerCase()}|$port';
+
+  /// The running configuration, or `null` when it cannot be read.
+  Future<Map<String, dynamic>?> _runningConfig() async {
+    try {
+      final config = await _platform.getLastConfig();
+      final decoded = config == null ? null : jsonDecode(config);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } on Object catch (e) {
+      _observer.warning('Cannot read the running configuration', {
+        'error': '$e',
+      });
+      return null;
+    }
+  }
+
+  /// Tags of the outbounds and endpoints of [config] by [_serverKey].
+  static Map<String, String> _outboundTagsByServer(
+    Map<String, dynamic>? config,
+  ) {
+    final tags = <String, String>{};
+    if (config == null) return tags;
+    for (final key in const ['outbounds', 'endpoints']) {
+      final list = config[key];
+      if (list is! List) continue;
+      for (final item in list.whereType<Map<dynamic, dynamic>>()) {
+        try {
+          final outbound = SingBoxOutbound.fromJson(item);
+          final server = outbound.server;
+          if (server == null || outbound.serverPort == null) continue;
+          tags.putIfAbsent(
+            _serverKey(outbound.type, server, outbound.serverPort!),
+            () => outbound.tag,
+          );
+        } on ArgumentError {
+          continue;
+        }
+      }
+    }
+    return tags;
+  }
+
+  /// The outbound or endpoint [tag] of [config].
+  static Map<String, dynamic>? _outboundOf(
+    Map<String, dynamic>? config,
+    String tag,
+  ) {
+    for (final key in const ['outbounds', 'endpoints']) {
+      final list = config?[key];
+      if (list is! List) continue;
+      for (final item in list.whereType<Map<dynamic, dynamic>>()) {
+        if (item['tag'] == tag) return Map<String, dynamic>.from(item);
+      }
+    }
+    return null;
+  }
+
+  /// Measures the outbound [tag] of the running [config] with [method].
+  Future<SingBoxPingResult> _pingTag(
+    String tag,
+    Map<String, dynamic>? config,
+    SingBoxPingMethod method,
+    Duration timeout,
+  ) async {
+    final outbound = _outboundOf(config, tag);
+    final address = outbound?['server'] as String?;
+    if (!method.isProxy) {
+      final port = outbound?['server_port'];
+      return _pingNatively(
+        type: outbound?['type'] as String? ?? '',
+        host: address ?? '',
+        port: port is int ? port : 0,
+        transport: outbound?['transport'],
+        method: method,
+        timeout: timeout,
+        tag: tag,
+      );
+    }
+    final target =
+        config == null ? null : SingBoxConfigBuilder.probeTargets(config)[tag];
+    if (target != null) {
+      final url = _probeUrl(target.host, target.hostPort);
+      try {
+        return await _measure(
+          target.address,
+          target.port,
+          url,
+          method,
+          timeout,
+          tag: tag,
+          address: address,
+        );
+      } on ProbeConnectException catch (e) {
+        _observer.debug('Probe route unreachable, using a URL test', {
+          'tag': tag,
+          'error': e.message,
+        });
+      }
+    }
+    return _libboxUrlTest(tag, address, timeout);
+  }
+
+  /// [SingBoxConfigOptions.urlTestUrl] when it points to [host]:[port], else
+  /// the root of that host.
+  Uri _probeUrl(String host, int port) {
+    final configured = Uri.tryParse(configOptions.urlTestUrl);
+    if (configured != null &&
+        configured.host == host &&
+        (configured.hasPort
+                ? configured.port
+                : (configured.scheme == 'http' ? 80 : 443)) ==
+            port) {
+      return configured;
+    }
+    return Uri(
+      scheme: port == 80 ? 'http' : 'https',
+      host: host,
+      port: port == 80 || port == 443 ? null : port,
+      path: '/',
+    );
+  }
+
+  /// One HTTP measurement through [probeAddress]:[probePort]; failures other
+  /// than an unreachable probe ([ProbeConnectException]) become failed
+  /// results.
+  Future<SingBoxPingResult> _measure(
+    String probeAddress,
+    int probePort,
+    Uri url,
+    SingBoxPingMethod method,
+    Duration timeout, {
+    String? tag,
+    String? address,
+    String? serverId,
+  }) async {
+    final effective =
+        method == SingBoxPingMethod.proxyGet
+            ? SingBoxPingMethod.proxyGet
+            : SingBoxPingMethod.proxyHead;
+    SingBoxPingResult failure(String message) => SingBoxPingResult.failure(
+      message,
+      tag: tag,
+      address: address,
+      serverId: serverId,
+      method: effective,
+      url: '$url',
+    );
+    try {
+      final result = await measureHttp(
+        probeAddress,
+        probePort,
+        url,
+        head: effective == SingBoxPingMethod.proxyHead,
+        timeout: timeout,
+      );
+      return SingBoxPingResult(
+        ping: result.milliseconds,
+        success: true,
+        tag: tag,
+        address: address,
+        serverId: serverId,
+        method: effective,
+        url: '$url',
+        statusCode: result.statusCode,
+      );
+    } on TimeoutException {
+      return failure('Timed out');
+    } on HandshakeException catch (e) {
+      return failure('TLS handshake failed: ${e.message}');
+    } on TlsException catch (e) {
+      return failure('TLS error: ${e.message}');
+    } on SocketException catch (e) {
+      return failure(e.osError?.message ?? e.message);
+    } on IOException catch (e) {
+      return failure('$e');
+    } on OSError catch (e) {
+      return failure(e.message);
+    } on FormatException catch (e) {
+      return failure(e.message);
+    }
+  }
+
+  /// sing-box's own URL test of [tag] (HEAD).
+  Future<SingBoxPingResult> _libboxUrlTest(
+    String tag,
+    String? address,
+    Duration timeout,
+  ) async {
     final startedAt = DateTime.now().subtract(const Duration(seconds: 1));
     try {
       final resultFuture = watchOutbounds()
@@ -1058,16 +1715,16 @@ class SingBox {
       final item = await resultFuture;
       return item.urlTestDelay == null
           ? SingBoxPingResult.failure(
-              'URL test failed',
-              tag: tag,
-              address: address,
-            )
+            'URL test failed',
+            tag: tag,
+            address: address,
+          )
           : SingBoxPingResult(
-              ping: item.urlTestDelay!,
-              success: true,
-              tag: tag,
-              address: address,
-            );
+            ping: item.urlTestDelay!,
+            success: true,
+            tag: tag,
+            address: address,
+          );
     } on TimeoutException {
       return SingBoxPingResult.failure(
         'URL test timed out',
@@ -1079,161 +1736,156 @@ class SingBox {
     }
   }
 
-  /// Measures the latency of several server profiles, at most [concurrency]
-  /// at a time, and emits one result per profile (with
-  /// [SingBoxPingResult.serverId] set) as soon as it is known. Disabled
-  /// profiles are measured as well; filter them out beforehand if needed.
-  ///
-  /// * While the tunnel is **stopped** the TCP handshake time to the server
-  ///   is measured ([SingBoxPingMethod.tcp]; DNS resolution is excluded).
-  ///   Profiles of UDP based protocols (Hysteria, Hysteria 2, TUIC,
-  ///   WireGuard, QUIC transports) cannot be measured this way and fail.
-  /// * While it is **active** the app's own connections go through the
-  ///   tunnel, so profiles found in the running configuration are measured
-  ///   with a URL test through the proxy ([pingOutbound]) and the others
-  ///   fail. Connect with [connectToServers] to have every profile in the
-  ///   running configuration.
-  ///
-  /// [timeout] applies to every single measurement.
-  Stream<SingBoxPingResult> pingServers(
-    Iterable<SingBoxServerConfig> servers, {
-    int concurrency = 8,
-    Duration timeout = const Duration(seconds: 5),
-  }) {
-    _ensureInitialized();
-    if (concurrency < 1) {
-      throw ArgumentError.value(concurrency, 'concurrency', 'Must be >= 1');
-    }
-    final queue = servers.toList();
-    var cancelled = false;
-    late final StreamController<SingBoxPingResult> controller;
-    Future<void> run() async {
-      final throughTunnel = _state.status.isActive;
-      final tags = throughTunnel
-          ? await _runningOutboundTags()
-          : const <String, String>{};
-      var next = 0;
-      Future<void> worker() async {
-        while (!cancelled && next < queue.length) {
-          final server = queue[next++];
-          final result = throughTunnel
-              ? await _pingInTunnel(server, tags, timeout)
-              : await _tcpPing(server, timeout);
-          if (!cancelled) controller.add(result);
-        }
+  /// Measures [servers] through probe cores, [_probeCoreBatch] at a time;
+  /// one probe core runs at a time.
+  Future<void> _pingWithProbeCore(
+    List<SingBoxServerConfig> servers,
+    SingBoxPingMethod method,
+    Duration timeout,
+    Future<void> Function(
+      List<SingBoxServerConfig> items,
+      Future<SingBoxPingResult> Function(SingBoxServerConfig server) measure,
+    )
+    each,
+    void Function(SingBoxPingResult result) emit,
+    bool Function() cancelled,
+  ) async {
+    SingBoxPingResult failure(SingBoxServerConfig server, String message) =>
+        SingBoxPingResult.failure(
+          message,
+          address: server.server,
+          serverId: server.id,
+          method: method,
+        );
+    final measurable = <SingBoxServerConfig>[];
+    for (final server in servers) {
+      final outbound = server.outbound;
+      if (outbound == null) {
+        emit(failure(server, 'A complete configuration cannot be measured'));
+        continue;
       }
-
-      await Future.wait([
-        for (var i = 0; i < math.min(concurrency, queue.length); i++) worker(),
-      ]);
-      await controller.close();
+      try {
+        SingBoxOutbound.fromJson(outbound);
+        measurable.add(server);
+      } on ArgumentError catch (e) {
+        emit(failure(server, '${e.message}'));
+      }
     }
-
-    controller = StreamController<SingBoxPingResult>(
-      onListen: () => unawaited(run()),
-      onCancel: () => cancelled = true,
-    );
-    return controller.stream;
-  }
-
-  static const _udpProtocols = {'hysteria', 'hysteria2', 'tuic', 'wireguard'};
-
-  static String _serverKey(String type, String server, int port) =>
-      '$type|${server.toLowerCase()}|$port';
-
-  /// Tags of the outbounds and endpoints of the running configuration by
-  /// [_serverKey].
-  Future<Map<String, String>> _runningOutboundTags() async {
-    final tags = <String, String>{};
-    try {
-      final config = await _platform.getLastConfig();
-      final decoded = config == null ? null : jsonDecode(config);
-      if (decoded is! Map) return tags;
-      for (final key in const ['outbounds', 'endpoints']) {
-        final list = decoded[key];
-        if (list is! List) continue;
-        for (final item in list.whereType<Map<dynamic, dynamic>>()) {
+    final url = Uri.tryParse(configOptions.urlTestUrl);
+    for (var start = 0; start < measurable.length; start += _probeCoreBatch) {
+      if (cancelled()) return;
+      final batch = measurable.sublist(
+        start,
+        math.min(start + _probeCoreBatch, measurable.length),
+      );
+      final previous = _probeCoreQueue;
+      final done = Completer<void>();
+      _probeCoreQueue = done.future;
+      await previous;
+      try {
+        final ports = await freeLoopbackPorts(batch.length);
+        final config = SingBoxConfigBuilder(configOptions).buildProbe([
+          for (final server in batch) server.outbound!,
+        ], ports: ports);
+        try {
+          await _platform.startProbe(jsonEncode(config));
+        } on SingBoxException catch (e) {
+          for (final server in batch) {
+            emit(failure(server, 'The probe core did not start: ${e.message}'));
+          }
+          continue;
+        }
+        final portOf = {
+          for (final (index, server) in batch.indexed) server.id: ports[index],
+        };
+        try {
+          await each(batch, (server) async {
+            try {
+              return await _measure(
+                '127.0.0.1',
+                portOf[server.id]!,
+                url!,
+                method,
+                timeout,
+                address: server.server,
+                serverId: server.id,
+              );
+            } on ProbeConnectException catch (e) {
+              return failure(
+                server,
+                'The probe core is unreachable: ${e.message}',
+              );
+            }
+          });
+        } finally {
           try {
-            final outbound = SingBoxOutbound.fromJson(item);
-            final server = outbound.server;
-            if (server == null || outbound.serverPort == null) continue;
-            tags.putIfAbsent(
-              _serverKey(outbound.type, server, outbound.serverPort!),
-              () => outbound.tag,
-            );
-          } on ArgumentError {
-            continue;
+            await _platform.stopProbe();
+          } on SingBoxException catch (e, s) {
+            _observer.error('Failed to stop the probe core', e, s);
           }
         }
+      } finally {
+        done.complete();
       }
-    } on Object catch (e) {
-      _observer.warning('Cannot read the running configuration', {
-        'error': '$e',
-      });
     }
-    return tags;
   }
 
-  Future<SingBoxPingResult> _pingInTunnel(
+  Future<SingBoxPingResult> _pingProfileNatively(
     SingBoxServerConfig server,
-    Map<String, String> tags,
+    SingBoxPingMethod method,
     Duration timeout,
-  ) async {
-    final tag = tags[_serverKey(server.protocol, server.server, server.port)];
-    if (tag == null) {
-      return SingBoxPingResult.failure(
-        'Not part of the running configuration',
-        address: server.server,
-        serverId: server.id,
-      );
-    }
-    final result = await pingOutbound(tag, timeout: timeout);
-    return result.forServer(server.id);
-  }
+  ) async => (await _pingNatively(
+    type: server.protocol,
+    host: server.server,
+    port: server.port,
+    transport: server.outbound?['transport'],
+    method: method,
+    timeout: timeout,
+  )).forServer(server.id);
 
-  Future<SingBoxPingResult> _tcpPing(
-    SingBoxServerConfig server,
-    Duration timeout,
-  ) async {
-    final host = server.server;
+  /// TCP or ICMP latency to [host] outside the tunnel.
+  Future<SingBoxPingResult> _pingNatively({
+    required String type,
+    required String host,
+    required int port,
+    required Object? transport,
+    required SingBoxPingMethod method,
+    required Duration timeout,
+    String? tag,
+  }) async {
     SingBoxPingResult failure(String message) => SingBoxPingResult.failure(
       message,
-      address: host,
-      serverId: server.id,
-      method: SingBoxPingMethod.tcp,
+      address: host.isEmpty ? null : host,
+      tag: tag,
+      method: method,
     );
-    if (host.isEmpty || server.port <= 0) {
+    if (host.isEmpty || (method == SingBoxPingMethod.tcp && port <= 0)) {
       return failure('The server has no address');
     }
-    final transport = server.outbound?['transport'];
-    if (_udpProtocols.contains(server.protocol) ||
-        (transport is Map && transport['type'] == 'quic')) {
-      return failure('${server.protocol} uses UDP; TCP latency is unavailable');
+    if (method == SingBoxPingMethod.tcp &&
+        (_udpProtocols.contains(type) ||
+            (transport is Map && transport['type'] == 'quic'))) {
+      return failure(
+        '$type uses UDP; measure it with proxyHead, proxyGet or icmp',
+      );
     }
-    Socket? socket;
     try {
-      final addresses = await InternetAddress.lookup(host).timeout(timeout);
-      if (addresses.isEmpty) return failure('Cannot resolve $host');
-      final stopwatch = Stopwatch()..start();
-      socket = await Socket.connect(
-        addresses.first,
-        server.port,
+      final result = await _platform.pingServer(
+        method: method.name,
+        host: host,
+        port: method == SingBoxPingMethod.tcp ? port : null,
         timeout: timeout,
       );
-      stopwatch.stop();
+      if (!result.success) return failure(result.error ?? 'No answer');
       return SingBoxPingResult(
-        ping: stopwatch.elapsedMilliseconds,
+        ping: result.ping,
         success: true,
         address: host,
-        serverId: server.id,
-        method: SingBoxPingMethod.tcp,
+        tag: tag,
+        method: method,
       );
-    } on TimeoutException {
-      return failure('Timed out');
-    } on SocketException catch (e) {
-      return failure(e.osError?.message ?? e.message);
-    } finally {
-      socket?.destroy();
+    } on SingBoxException catch (e) {
+      return failure(e.message);
     }
   }
 
@@ -1254,23 +1906,30 @@ class SingBox {
     return null;
   }
 
-  /// Measures the latency of the server currently used by the main selector.
+  /// Measures the latency of the server currently used by the main selector
+  /// with [method] (see [pingOutbound]).
+  /// {@category Diagnostics}
   Future<SingBoxPingResult> pingCurrentServer({
+    SingBoxPingMethod method = SingBoxPingMethod.proxyHead,
     Duration timeout = const Duration(seconds: 15),
   }) async {
     _ensureInitialized();
     if (!isConnected) {
-      return const SingBoxPingResult.failure('Not connected to VPN');
+      return SingBoxPingResult.failure('Not connected to VPN', method: method);
     }
     final tag = await currentOutboundTag();
     if (tag == null) {
-      return const SingBoxPingResult.failure('No proxy outbound found');
+      return SingBoxPingResult.failure(
+        'No proxy outbound found',
+        method: method,
+      );
     }
-    return pingOutbound(tag, timeout: timeout);
+    return pingOutbound(tag, method: method, timeout: timeout);
   }
 
   /// Runs a URL test of all members of [groupTag] and returns the group once
   /// every member has a fresh result (or after [timeout]).
+  /// {@category Diagnostics}
   Future<SingBoxOutboundGroup?> testGroup(
     String groupTag, {
     Duration timeout = const Duration(seconds: 20),
@@ -1314,6 +1973,7 @@ class SingBox {
 
   /// Resolves the outbound currently selected by the main group (following
   /// nested groups such as `proxy` → `auto` → server), or `null`.
+  /// {@category Connection}
   Future<String?> currentOutboundTag({
     Duration timeout = const Duration(seconds: 5),
   }) async {
@@ -1362,18 +2022,15 @@ class SingBox {
     return null;
   }
 
-  Future<String?> _serverAddressOf(String tag) async {
-    final outbound = await _firstProxyOutbound(tag);
-    return outbound?['server'] as String?;
-  }
-
   /// Clash mode state (available modes and the current one).
+  /// {@category Connection}
   Stream<SingBoxClashMode> watchClashMode() {
     _ensureInitialized();
     return _platform.watchClashMode();
   }
 
   /// Switches the clash mode, e.g. `Rule`, `Global` or `Direct`.
+  /// {@category Connection}
   Future<void> setClashMode(String mode) {
     _ensureInitialized();
     return _platform.setClashMode(mode);
@@ -1381,12 +2038,14 @@ class SingBox {
 
   /// Connections tracked by the core (active and recently closed), at most
   /// once per second.
+  /// {@category Connection}
   Stream<List<SingBoxConnection>> watchConnections() {
     _ensureInitialized();
     return _platform.watchConnections();
   }
 
   /// Closes the connection with [id].
+  /// {@category Connection}
   Future<void> closeConnection(String id) {
     _ensureInitialized();
     return _platform.closeConnection(id);
@@ -1394,9 +2053,39 @@ class SingBox {
 
   /// Closes all connections (applications reconnect through the current
   /// route - useful after switching servers).
+  /// {@category Connection}
   Future<void> closeAllConnections() {
     _ensureInitialized();
     return _platform.closeAllConnections();
+  }
+
+  /// State of the system HTTP proxy that the running tunnel announces
+  /// (`SingBoxLocalProxy.systemProxy`).
+  /// [SingBoxSystemProxyStatus.unavailable] while the tunnel is not
+  /// connected.
+  /// {@category Diagnostics}
+  Future<SingBoxSystemProxyStatus> getSystemProxyStatus() async {
+    _ensureInitialized();
+    if (!isConnected) return SingBoxSystemProxyStatus.unavailable;
+    try {
+      return await _platform.getSystemProxyStatus();
+    } on SingBoxServiceNotRunningException {
+      return SingBoxSystemProxyStatus.unavailable;
+    }
+  }
+
+  /// Turns the system HTTP proxy of the running tunnel on or off without
+  /// changing the configuration (like the "System proxy" switch of the
+  /// official sing-box clients). The choice is remembered for later
+  /// connections on the device. Android reloads the tunnel to apply it; iOS
+  /// updates the tunnel's network settings.
+  ///
+  /// Does nothing when [getSystemProxyStatus] is not `available`. Throws a
+  /// [SingBoxServiceNotRunningException] when the tunnel is not running.
+  /// {@category Diagnostics}
+  Future<void> setSystemProxyEnabled(bool enabled) {
+    _ensureInitialized();
+    return _platform.setSystemProxyEnabled(enabled);
   }
 
   // ===========================================================================
@@ -1413,6 +2102,7 @@ class SingBox {
   /// [configUrl] uses a custom server (Apple `networkQuality` format,
   /// defaults to Cloudflare's), [serial] measures download and upload one
   /// after another, [maxRuntime] caps the duration.
+  /// {@category Diagnostics}
   Stream<SingBoxNetworkQuality> runNetworkQualityTest({
     String? outboundTag,
     String? configUrl,
@@ -1435,6 +2125,7 @@ class SingBox {
   ///
   /// A convenience wrapper around [runNetworkQualityTest]; never throws,
   /// failures are reported in the result.
+  /// {@category Diagnostics}
   Future<SingBoxSpeedTestResult> testSpeed({
     String? outboundTag,
     Duration? maxRuntime,
@@ -1460,6 +2151,7 @@ class SingBox {
   /// Runs a STUN test (UDP connectivity, public address and NAT type) and
   /// streams progress; the last event has [SingBoxStunResult.isFinal] set.
   /// Runs through the tunnel while it is connected, directly otherwise.
+  /// {@category Diagnostics}
   Stream<SingBoxStunResult> runStunTest({String? server, String? outboundTag}) {
     _ensureInitialized();
     return _platform.runStunTest(server: server, outboundTag: outboundTag);
@@ -1470,16 +2162,19 @@ class SingBox {
   // ===========================================================================
 
   /// Returns the stored settings (defaults when nothing was saved yet).
+  /// {@category Settings}
   Future<SingBoxSettings> getSettings() async {
     final map = await _storage.readMap(SingBoxStorage.keySettings);
     return map == null ? const SingBoxSettings() : SingBoxSettings.fromMap(map);
   }
 
   /// Same as [getSettings].
+  /// {@category Settings}
   Future<SingBoxSettings> loadSettings() => getSettings();
 
   /// Stores [settings] and applies the native service options immediately.
   /// Returns `true` on success.
+  /// {@category Settings}
   Future<bool> saveSettings(SingBoxSettings settings) async {
     try {
       await _storage.writeJson(SingBoxStorage.keySettings, settings.toMap());
@@ -1496,6 +2191,7 @@ class SingBox {
 
   /// Updates a single setting by key (see the `SingBoxSettings.key*`
   /// constants). Returns `false` for an unknown key or a wrong value type.
+  /// {@category Settings}
   Future<bool> updateSetting(String key, Object? value) {
     return _synchronized(() async {
       _observer.onSettingsChanged(key, value);
@@ -1513,6 +2209,7 @@ class SingBox {
   // ===========================================================================
 
   /// Returns the stored routing rules (defaults when nothing was saved yet).
+  /// {@category Routing}
   Future<SingBoxRoutingRules> getRoutingRules() async {
     final map = await _storage.readMap(SingBoxStorage.keyRoutingRules);
     return map == null
@@ -1522,6 +2219,7 @@ class SingBox {
 
   /// Stores [rules]. When connected and [reloadOnRulesChange] is enabled the
   /// tunnel is reloaded so the rules take effect immediately.
+  /// {@category Routing}
   Future<void> saveRoutingRules(SingBoxRoutingRules rules) async {
     await _storage.writeJson(SingBoxStorage.keyRoutingRules, rules.toMap());
     _observer.info('Routing rules saved');
@@ -1536,6 +2234,7 @@ class SingBox {
 
   /// Applies [update] to the stored rules atomically. Returns whether the
   /// rules changed.
+  /// {@category Routing}
   Future<bool> updateRoutingRules(
     SingBoxRoutingRules Function(SingBoxRoutingRules rules) update,
   ) {
@@ -1581,6 +2280,7 @@ class SingBox {
   /// Excludes the Android app [packageName] from the VPN (its traffic goes
   /// directly). Not supported by iOS (per-app VPN requires MDM); the value is
   /// stored but ignored there. Returns whether the list changed.
+  /// {@category Routing}
   Future<bool> addAppToBypass(String packageName) => _addTo(
     (r) => r.bypassApps,
     (r, v) => r.copyWith(bypassApps: v),
@@ -1588,6 +2288,7 @@ class SingBox {
   );
 
   /// Removes an app from the bypass list.
+  /// {@category Routing}
   Future<bool> removeAppFromBypass(String packageName) => _removeFrom(
     (r) => r.bypassApps,
     (r, v) => r.copyWith(bypassApps: v),
@@ -1595,26 +2296,27 @@ class SingBox {
   );
 
   /// Apps excluded from the VPN.
+  /// {@category Routing}
   Future<List<String>> getBypassApps() async =>
       (await getRoutingRules()).bypassApps;
 
   /// Routes ONLY the given Android apps through the VPN (all other apps go
   /// direct). An empty list routes every app through the VPN.
+  /// {@category Routing}
   Future<void> setProxyApps(List<String> packageNames) async {
-    final apps = packageNames
-        .map(_package)
-        .whereType<String>()
-        .toSet()
-        .toList();
+    final apps =
+        packageNames.map(_package).whereType<String>().toSet().toList();
     await updateRoutingRules((r) => r.copyWith(proxyApps: apps));
   }
 
   /// Apps routed through the VPN in "only selected apps" mode.
+  /// {@category Routing}
   Future<List<String>> getProxyApps() async =>
       (await getRoutingRules()).proxyApps;
 
   /// Routes [domain] and its subdomains directly, outside the proxy.
   /// Returns whether the list changed (`false` for an invalid domain).
+  /// {@category Routing}
   Future<bool> addDomainToBypass(String domain) => _addTo(
     (r) => r.bypassDomains,
     (r, v) => r.copyWith(bypassDomains: v),
@@ -1622,6 +2324,7 @@ class SingBox {
   );
 
   /// Removes a domain from the bypass list.
+  /// {@category Routing}
   Future<bool> removeDomainFromBypass(String domain) => _removeFrom(
     (r) => r.bypassDomains,
     (r, v) => r.copyWith(bypassDomains: v),
@@ -1629,11 +2332,13 @@ class SingBox {
   );
 
   /// Domains routed directly.
+  /// {@category Routing}
   Future<List<String>> getBypassDomains() async =>
       (await getRoutingRules()).bypassDomains;
 
   /// Routes the [subnet] (CIDR such as `192.168.1.0/24`, or a single IP)
   /// directly. Returns whether the list changed (`false` for invalid input).
+  /// {@category Routing}
   Future<bool> addSubnetToBypass(String subnet) => _addTo(
     (r) => r.bypassSubnets,
     (r, v) => r.copyWith(bypassSubnets: v),
@@ -1641,6 +2346,7 @@ class SingBox {
   );
 
   /// Removes a subnet from the bypass list.
+  /// {@category Routing}
   Future<bool> removeSubnetFromBypass(String subnet) => _removeFrom(
     (r) => r.bypassSubnets,
     (r, v) => r.copyWith(bypassSubnets: v),
@@ -1648,10 +2354,12 @@ class SingBox {
   );
 
   /// Subnets routed directly.
+  /// {@category Routing}
   Future<List<String>> getBypassSubnets() async =>
       (await getRoutingRules()).bypassSubnets;
 
   /// Blocks all traffic of the Android app [packageName] while the VPN runs.
+  /// {@category Routing}
   Future<bool> addBlockedApp(String packageName) => _addTo(
     (r) => r.blockedApps,
     (r, v) => r.copyWith(blockedApps: v),
@@ -1659,6 +2367,7 @@ class SingBox {
   );
 
   /// Removes an app from the blocked list.
+  /// {@category Routing}
   Future<bool> removeBlockedApp(String packageName) => _removeFrom(
     (r) => r.blockedApps,
     (r, v) => r.copyWith(blockedApps: v),
@@ -1666,10 +2375,12 @@ class SingBox {
   );
 
   /// Blocked apps.
+  /// {@category Routing}
   Future<List<String>> getBlockedApps() async =>
       (await getRoutingRules()).blockedApps;
 
   /// Blocks [domain] and its subdomains (DNS and connections are rejected).
+  /// {@category Routing}
   Future<bool> addBlockedDomain(String domain) => _addTo(
     (r) => r.blockedDomains,
     (r, v) => r.copyWith(blockedDomains: v),
@@ -1677,6 +2388,7 @@ class SingBox {
   );
 
   /// Removes a domain from the blocked list.
+  /// {@category Routing}
   Future<bool> removeBlockedDomain(String domain) => _removeFrom(
     (r) => r.blockedDomains,
     (r, v) => r.copyWith(blockedDomains: v),
@@ -1684,21 +2396,16 @@ class SingBox {
   );
 
   /// Blocked domains.
+  /// {@category Routing}
   Future<List<String>> getBlockedDomains() async =>
       (await getRoutingRules()).blockedDomains;
 
-  static bool _isValidDns(String address) {
-    try {
-      SingBoxDnsServer.parse(address, tag: 'validate');
-      return true;
-    } on FormatException {
-      return false;
-    }
-  }
+  static bool _isValidDns(String address) => SingBoxDnsServer.isValid(address);
 
   /// Adds a remote DNS server: `1.1.1.1`, `tls://1.1.1.1`,
   /// `https://dns.google/dns-query`, `quic://dns.adguard.com`, … Returns
   /// whether the list changed (`false` for an invalid address).
+  /// {@category Routing}
   Future<bool> addDnsServer(String dnsServer) {
     final value = dnsServer.trim();
     return _addTo(
@@ -1709,18 +2416,216 @@ class SingBox {
   }
 
   /// Removes a DNS server.
+  /// {@category Routing}
   Future<bool> removeDnsServer(String dnsServer) => _removeFrom(
     (r) => r.dnsServers,
     (r, v) => r.copyWith(dnsServers: v),
     dnsServer.trim(),
   );
 
+  /// Returns the stored routing rules as pretty-printed JSON (the format of
+  /// [SingBoxRoutingRules.toMap]), e.g. for a backup or to share them.
+  /// {@category Routing}
+  Future<String> exportRoutingRules() async => const JsonEncoder.withIndent(
+    '  ',
+  ).convert((await getRoutingRules()).toMap());
+
+  /// Replaces the stored routing rules with [json] produced by
+  /// [exportRoutingRules] and returns them. Missing keys get their default
+  /// values and invalid entries are dropped (see
+  /// [SingBoxRoutingRules.fromMap]). A running tunnel is reloaded when
+  /// [reloadOnRulesChange] is enabled.
+  ///
+  /// Throws a [SingBoxConfigException] when [json] is not a JSON object.
+  /// {@category Routing}
+  Future<SingBoxRoutingRules> importRoutingRules(String json) async {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(json);
+    } on FormatException catch (e) {
+      throw SingBoxConfigException('Invalid routing rules JSON: ${e.message}');
+    }
+    if (decoded is! Map) {
+      throw const SingBoxConfigException(
+        'Routing rules must be a JSON object.',
+      );
+    }
+    final rules = SingBoxRoutingRules.fromMap(decoded);
+    await _synchronized(() => saveRoutingRules(rules));
+    return rules;
+  }
+
+  /// The rule-sets downloaded (or attempted) for the routing rules, see
+  /// [manageRuleSets]. Empty before [initialize] and when the platform
+  /// reports no working directory.
+  /// {@category Routing}
+  Future<List<SingBoxRuleSetStatus>> getRuleSets() async =>
+      await _ruleSets?.statuses() ?? const [];
+
+  /// Downloads the rule-sets used by the stored routing rules: the missing,
+  /// failed and outdated ones, or all of them with [force]. Returns their
+  /// statuses (check [SingBoxRuleSetStatus.lastError]).
+  ///
+  /// A running tunnel picks up refreshed files by itself. When a rule-set
+  /// becomes available that the tunnel had to leave out, the tunnel is
+  /// reloaded (if [reloadOnRulesChange] is enabled). [initialize] calls this
+  /// in the background.
+  /// {@category Routing}
+  Future<List<SingBoxRuleSetStatus>> updateRuleSets({
+    bool force = false,
+  }) async {
+    final manager = _ruleSets;
+    if (!manageRuleSets || manager == null) return const [];
+    final options = configOptions;
+    final urls = SingBoxConfigBuilder(
+      options,
+    ).ruleSetUrls(await getRoutingRules());
+    if (urls.isEmpty) return const [];
+    final before = {
+      for (final status in await manager.statuses())
+        if (status.isAvailable && urls[status.tag] == status.url) status.tag,
+    };
+    final statuses = await manager.update(
+      urls,
+      maxAge: options.ruleSetUpdateInterval,
+      force: force,
+    );
+    final added = statuses.any(
+      (status) => status.isAvailable && !before.contains(status.tag),
+    );
+    if (added &&
+        reloadOnRulesChange &&
+        _isInitialized &&
+        _state.status.isActive) {
+      try {
+        await reapplyRules();
+      } on SingBoxException catch (e, s) {
+        _observer.error('Failed to apply the downloaded rule-sets', e, s);
+      }
+    }
+    return statuses;
+  }
+
+  /// Emits the statuses of all rule-sets after every download attempt
+  /// (nothing before [initialize]).
+  /// {@category Routing}
+  Stream<List<SingBoxRuleSetStatus>> watchRuleSets() =>
+      _ruleSets?.changes ?? const Stream.empty();
+
+  /// Crash and out-of-memory reports of the core, newest first (see
+  /// [SingBoxCoreReport]). The core files a crash report when it starts
+  /// again after the crash (next connect) and an out-of-memory report when
+  /// the tunnel starts after the memory pressure. Empty before [initialize]
+  /// and when the platform reports no working directory.
+  /// {@category Diagnostics}
+  Future<List<SingBoxCoreReport>> getCoreReports() async {
+    final workingDirectory = _runtimeInfo?.workingDirectory;
+    if (workingDirectory == null || workingDirectory.isEmpty) return const [];
+    return loadCoreReports(workingDirectory);
+  }
+
+  /// Deletes [report] (after it was shared, for example).
+  /// {@category Diagnostics}
+  Future<void> deleteCoreReport(SingBoxCoreReport report) async {
+    final directory = Directory(report.directory);
+    // Only directories the core wrote are removed, never arbitrary paths the
+    // application happened to have.
+    final working = _runtimeInfo?.workingDirectory;
+    if (working == null || !directory.path.startsWith('$working/')) {
+      throw const SingBoxConfigException(
+        'The report directory is outside the sing-box working directory.',
+      );
+    }
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
+
+  /// Deletes all reports returned by [getCoreReports].
+  /// {@category Diagnostics}
+  Future<void> deleteCoreReports() async {
+    for (final report in await getCoreReports()) {
+      await deleteCoreReport(report);
+    }
+  }
+
+  /// The user defined routing rules (see [SingBoxRoutingRule]).
+  /// {@category Routing}
+  Future<List<SingBoxRoutingRule>> getCustomRules() async =>
+      (await getRoutingRules()).customRules;
+
+  /// Replaces the user defined routing rules; they are evaluated in list
+  /// order before the proxy and bypass lists. A running tunnel is reloaded
+  /// when [reloadOnRulesChange] is enabled. Returns whether they changed.
+  /// {@category Routing}
+  Future<bool> setCustomRules(List<SingBoxRoutingRule> rules) =>
+      updateRoutingRules((r) => r.copyWith(customRules: List.of(rules)));
+
+  /// Sets where traffic that no rule matches goes: through the proxy
+  /// (default) or directly (see [SingBoxRoutingMode]). A running tunnel is
+  /// reloaded when [reloadOnRulesChange] is enabled. Returns whether it
+  /// changed.
+  /// {@category Routing}
+  Future<bool> setRoutingMode(SingBoxRoutingMode mode) =>
+      updateRoutingRules((r) => r.copyWith(mode: mode));
+
+  /// The stored routing mode.
+  /// {@category Routing}
+  Future<SingBoxRoutingMode> getRoutingMode() async =>
+      (await getRoutingRules()).mode;
+
+  /// Always routes [domain] and its subdomains through the proxy, in any
+  /// routing mode. Returns whether the list changed (`false` for an invalid
+  /// domain).
+  /// {@category Routing}
+  Future<bool> addProxyDomain(String domain) => _addTo(
+    (r) => r.proxyDomains,
+    (r, v) => r.copyWith(proxyDomains: v),
+    SingBoxValidators.normalizeDomain(domain),
+  );
+
+  /// Removes a domain from the proxy list.
+  /// {@category Routing}
+  Future<bool> removeProxyDomain(String domain) => _removeFrom(
+    (r) => r.proxyDomains,
+    (r, v) => r.copyWith(proxyDomains: v),
+    SingBoxValidators.normalizeDomain(domain) ?? domain.trim(),
+  );
+
+  /// Domains always routed through the proxy.
+  /// {@category Routing}
+  Future<List<String>> getProxyDomains() async =>
+      (await getRoutingRules()).proxyDomains;
+
+  /// Always routes the [subnet] (CIDR or a single IP) through the proxy, in
+  /// any routing mode. Returns whether the list changed (`false` for
+  /// invalid input).
+  /// {@category Routing}
+  Future<bool> addProxySubnet(String subnet) => _addTo(
+    (r) => r.proxySubnets,
+    (r, v) => r.copyWith(proxySubnets: v),
+    SingBoxValidators.normalizeCidr(subnet),
+  );
+
+  /// Removes a subnet from the proxy list.
+  /// {@category Routing}
+  Future<bool> removeProxySubnet(String subnet) => _removeFrom(
+    (r) => r.proxySubnets,
+    (r, v) => r.copyWith(proxySubnets: v),
+    SingBoxValidators.normalizeCidr(subnet) ?? subnet.trim(),
+  );
+
+  /// Subnets always routed through the proxy.
+  /// {@category Routing}
+  Future<List<String>> getProxySubnets() async =>
+      (await getRoutingRules()).proxySubnets;
+
   /// Custom DNS servers (empty = the defaults of [SingBoxDnsOptions]).
+  /// {@category Routing}
   Future<List<String>> getDnsServers() async =>
       (await getRoutingRules()).dnsServers;
 
   /// Replaces the custom DNS servers. Returns `false` (and changes nothing)
   /// if any address is invalid.
+  /// {@category Routing}
   Future<bool> setDnsServers(List<String> dnsServers) async {
     final values = dnsServers.map((e) => e.trim()).where((e) => e.isNotEmpty);
     if (!values.every(_isValidDns)) return false;
@@ -1730,11 +2635,24 @@ class SingBox {
     return true;
   }
 
+  /// Sets which IP versions the VPN uses: IPv4 and IPv6 (default), IPv4 only
+  /// or IPv6 only (see [SingBoxIpVersion]). A running tunnel is reloaded
+  /// when [reloadOnRulesChange] is enabled. Returns whether it changed.
+  /// {@category Routing}
+  Future<bool> setIpVersion(SingBoxIpVersion ipVersion) =>
+      updateRoutingRules((r) => r.copyWith(ipVersion: ipVersion));
+
+  /// The stored IP version mode.
+  /// {@category Routing}
+  Future<SingBoxIpVersion> getIpVersion() async =>
+      (await getRoutingRules()).ipVersion;
+
   // ===========================================================================
   // Server profiles
   // ===========================================================================
 
   /// Returns all stored server profiles.
+  /// {@category Servers & subscriptions}
   Future<List<SingBoxServerConfig>> getServerConfigs() async {
     final list = await _storage.readList(SingBoxStorage.keyServerConfigs);
     return (list ?? const [])
@@ -1750,6 +2668,7 @@ class SingBox {
       );
 
   /// Returns the profile with [configId], or `null`.
+  /// {@category Servers & subscriptions}
   Future<SingBoxServerConfig?> getServerConfig(String configId) async {
     for (final server in await getServerConfigs()) {
       if (server.id == configId) return server;
@@ -1759,6 +2678,7 @@ class SingBox {
 
   /// Stores a new profile. Returns `false` if a profile with the same id
   /// exists (use [updateServerConfig]).
+  /// {@category Servers & subscriptions}
   Future<bool> addServerConfig(SingBoxServerConfig config) {
     return _synchronized(() async {
       final servers = await getServerConfigs();
@@ -1771,6 +2691,7 @@ class SingBox {
 
   /// Replaces the stored profile with the same id. Returns `false` if it
   /// does not exist.
+  /// {@category Servers & subscriptions}
   Future<bool> updateServerConfig(SingBoxServerConfig config) {
     return _synchronized(() async {
       final servers = await getServerConfigs();
@@ -1784,6 +2705,7 @@ class SingBox {
   }
 
   /// Removes a profile. Clears the active server if it was the removed one.
+  /// {@category Servers & subscriptions}
   Future<bool> removeServerConfig(String configId) {
     return _synchronized(() async {
       final servers = await getServerConfigs();
@@ -1800,6 +2722,7 @@ class SingBox {
   }
 
   /// Removes all profiles, or only those of [subscriptionId].
+  /// {@category Servers & subscriptions}
   Future<void> clearServerConfigs({String? subscriptionId}) {
     return _synchronized(() async {
       final servers = await getServerConfigs();
@@ -1813,12 +2736,26 @@ class SingBox {
 
   /// Imports share links or a subscription body (base64 or one link per
   /// line) as new profiles and returns them. Unsupported lines are skipped.
+  /// {@category Servers & subscriptions}
   Future<List<SingBoxServerConfig>> importServerConfigs(
     String content, {
     String? subscriptionId,
   }) {
+    _ensureInitialized();
     return _synchronized(() async {
       final outbounds = SingBoxShareLink.parseSubscription(content);
+      // On the standard core entries that need sing-box-lx are skipped:
+      // warn about them instead of failing silently.
+      if (core != SingBoxCore.lx &&
+          SingBoxShareLink.parseSubscription(
+                content,
+                core: SingBoxCore.lx,
+              ).length !=
+              outbounds.length) {
+        _observer.warning(
+          'Some imported servers need the sing-box-lx core and were skipped',
+        );
+      }
       final servers = await getServerConfigs();
       final ids = servers.map((s) => s.id).toSet();
       final imported = <SingBoxServerConfig>[];
@@ -1851,6 +2788,7 @@ class SingBox {
 
   /// Marks the profile [configId] as active (`null` clears it). Returns
   /// `false` if no such profile exists.
+  /// {@category Servers & subscriptions}
   Future<bool> setActiveServerConfig(String? configId) async {
     if (configId != null && await getServerConfig(configId) == null) {
       return false;
@@ -1865,15 +2803,395 @@ class SingBox {
   }
 
   /// Returns the active profile, or `null`.
+  /// {@category Servers & subscriptions}
   Future<SingBoxServerConfig?> getActiveServerConfig() async {
     final id = await _storage.readString(SingBoxStorage.keyActiveServerConfig);
     return id == null ? null : getServerConfig(id);
   }
 
   /// Same as [getActiveServerConfig].
+  /// {@category Servers & subscriptions}
   @Deprecated('Use getActiveServerConfig() instead.')
   Future<SingBoxServerConfig?> getActiveSingBoxServerConfig() =>
       getActiveServerConfig();
+
+  // ===========================================================================
+  // Subscriptions
+  // ===========================================================================
+
+  /// Returns all stored subscriptions.
+  /// {@category Servers & subscriptions}
+  Future<List<SingBoxSubscription>> getSubscriptions() async {
+    final list = await _storage.readList(SingBoxStorage.keySubscriptions);
+    return (list ?? const [])
+        .whereType<Map<dynamic, dynamic>>()
+        .map(SingBoxSubscription.fromMap)
+        .toList();
+  }
+
+  /// Returns the subscription [id], or `null`.
+  /// {@category Servers & subscriptions}
+  Future<SingBoxSubscription?> getSubscription(String id) async {
+    for (final subscription in await getSubscriptions()) {
+      if (subscription.id == id) return subscription;
+    }
+    return null;
+  }
+
+  /// Emits the stored subscriptions now and again after every change
+  /// (added, updated, edited, removed).
+  /// {@category Servers & subscriptions}
+  Stream<List<SingBoxSubscription>> watchSubscriptions() {
+    late final StreamController<List<SingBoxSubscription>> controller;
+    StreamSubscription<List<SingBoxSubscription>>? changesSub;
+    controller = StreamController<List<SingBoxSubscription>>.broadcast(
+      onListen: () {
+        if (changesSub != null) return;
+        // Subscribe to changes first, then read the snapshot: a change that
+        // lands in between is either delivered or overridden by the newer
+        // snapshot, never lost.
+        changesSub = _subscriptionChanges.stream.listen(
+          controller.add,
+          onError: controller.addError,
+        );
+        getSubscriptions().then(
+          (list) {
+            if (!controller.isClosed) controller.add(list);
+          },
+          onError: (Object e, StackTrace s) {
+            if (!controller.isClosed) controller.addError(e, s);
+          },
+        );
+      },
+      onCancel: () {
+        if (!controller.hasListener) {
+          changesSub?.cancel();
+          changesSub = null;
+        }
+      },
+    );
+    return controller.stream;
+  }
+
+  Future<void> _writeSubscriptions(List<SingBoxSubscription> subscriptions) {
+    _subscriptionChanges.add(List.unmodifiable(subscriptions));
+    return _storage.writeJson(
+      SingBoxStorage.keySubscriptions,
+      subscriptions.map((s) => s.toMap()).toList(),
+    );
+  }
+
+  /// Downloads the subscription at [url], imports its servers as profiles
+  /// and stores the subscription.
+  ///
+  /// The body may be share links (plain or base64), a sing-box
+  /// configuration or outbound list, a SIP008 document or a Clash / mihomo
+  /// YAML configuration; unsupported entries are skipped. The name is
+  /// [name], else the provider's `profile-title` or `content-disposition`
+  /// header, else the URL host. Traffic, expiry, update interval and
+  /// provider links are read from the response headers (see
+  /// [SingBoxSubscription]).
+  ///
+  /// [userAgent] overrides [subscriptionUserAgent] and [headers] are added
+  /// to the request. [updateInterval] overrides the provider's interval for
+  /// [updateSubscriptions]; [autoUpdate] enables automatic updates.
+  ///
+  /// Throws a [SingBoxSubscriptionException] when the download fails or no
+  /// supported server is found; nothing is stored then.
+  ///
+  /// ```dart
+  /// final sub = await SingBox.instance.addSubscription(
+  ///   'https://example.com/sub/token',
+  ///   name: 'My provider',
+  /// );
+  /// final servers = (await SingBox.instance.getServerConfigs())
+  ///     .where((s) => s.subscriptionId == sub.id);
+  /// ```
+  /// {@category Servers & subscriptions}
+  Future<SingBoxSubscription> addSubscription(
+    String url, {
+    String? name,
+    String? userAgent,
+    Map<String, String> headers = const {},
+    Duration? updateInterval,
+    bool autoUpdate = true,
+  }) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || !uri.hasAuthority) {
+      throw SingBoxSubscriptionException('Invalid URL: $url', url: url);
+    }
+    final ids = {for (final s in await getSubscriptions()) s.id};
+    var id = 'sub-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    for (var i = 2; ids.contains(id); i++) {
+      id = '$id-$i';
+    }
+    final draft = SingBoxSubscription(
+      id: id,
+      name: name?.trim() ?? '',
+      url: uri.toString(),
+      userAgent: userAgent,
+      headers: headers,
+      autoUpdate: autoUpdate,
+      updateInterval: updateInterval,
+    );
+    return _downloadSubscription(draft, isNew: true);
+  }
+
+  /// Downloads the subscription [id] again and replaces its servers.
+  ///
+  /// Servers keep their ids (`<subscription id>/<tag>`) and their `enabled`
+  /// flag when the provider keeps their names, so the active server stays
+  /// selected; when the active server disappeared the active server is
+  /// cleared. A running tunnel is not reloaded.
+  ///
+  /// Throws a [SingBoxSubscriptionException] when the download fails; the
+  /// error is also stored in [SingBoxSubscription.lastError] and the old
+  /// servers are kept.
+  /// {@category Servers & subscriptions}
+  Future<SingBoxSubscription> updateSubscription(String id) async {
+    final subscription = await getSubscription(id);
+    if (subscription == null) {
+      throw SingBoxSubscriptionException('No subscription with id $id');
+    }
+    return _downloadSubscription(subscription, isNew: false);
+  }
+
+  /// Updates every subscription, or with [onlyStale] only those with
+  /// [SingBoxSubscription.autoUpdate] that are older than their
+  /// [SingBoxSubscription.effectiveUpdateInterval]. Returns the updated
+  /// subscriptions; failures are recorded in
+  /// [SingBoxSubscription.lastError] instead of being thrown.
+  ///
+  /// `initialize()` calls it with `onlyStale: true`; call it again, for
+  /// example when the app returns to the foreground, to keep subscriptions
+  /// fresh.
+  /// {@category Servers & subscriptions}
+  Future<List<SingBoxSubscription>> updateSubscriptions({
+    bool onlyStale = false,
+  }) async {
+    final updated = <SingBoxSubscription>[];
+    for (final subscription in await getSubscriptions()) {
+      if (onlyStale && (!subscription.autoUpdate || !subscription.isStale())) {
+        continue;
+      }
+      try {
+        updated.add(await _downloadSubscription(subscription, isNew: false));
+      } on SingBoxSubscriptionException {
+        // Recorded in lastError.
+      }
+    }
+    return updated;
+  }
+
+  /// Stores changed settings of a subscription (name, URL, User-Agent,
+  /// headers, update interval, auto update). Returns `false` if there is no
+  /// subscription with the same id. Servers are not downloaded again.
+  /// {@category Servers & subscriptions}
+  Future<bool> editSubscription(SingBoxSubscription subscription) {
+    return _synchronized(() async {
+      final subscriptions = await getSubscriptions();
+      final index = subscriptions.indexWhere((s) => s.id == subscription.id);
+      if (index < 0) return false;
+      subscriptions[index] = subscription;
+      await _writeSubscriptions(subscriptions);
+      return true;
+    });
+  }
+
+  /// Removes the subscription [id] and, with [removeServers], its servers;
+  /// otherwise the servers are kept as ordinary profiles. Returns `false` if
+  /// there is no such subscription.
+  /// {@category Servers & subscriptions}
+  Future<bool> removeSubscription(String id, {bool removeServers = true}) {
+    return _synchronized(() async {
+      final subscriptions = await getSubscriptions();
+      if (!subscriptions.any((s) => s.id == id)) return false;
+      await _writeSubscriptions(
+        subscriptions.where((s) => s.id != id).toList(),
+      );
+      final servers = await getServerConfigs();
+      final kept = <SingBoxServerConfig>[];
+      final removed = <String>[];
+      for (final server in servers) {
+        if (server.subscriptionId != id) {
+          kept.add(server);
+        } else if (removeServers) {
+          removed.add(server.id);
+        } else {
+          kept.add(
+            SingBoxServerConfig.fromMap(
+              server.toMap()..remove('subscriptionId'),
+            ),
+          );
+        }
+      }
+      await _writeServers(kept);
+      await _forgetRemovedServers(removed);
+      _observer.info('Subscription removed', {'id': id});
+      return true;
+    });
+  }
+
+  String get _defaultSubscriptionUserAgent {
+    final version = _runtimeInfo?.singBoxVersion;
+    return version == null || version.isEmpty
+        ? 'sing-box'
+        : 'sing-box/$version';
+  }
+
+  Future<SingBoxSubscription> _downloadSubscription(
+    SingBoxSubscription subscription, {
+    required bool isNew,
+  }) async {
+    final SubscriptionResponse response;
+    final List<SingBoxOutbound> outbounds;
+    try {
+      final uri = Uri.tryParse(subscription.url);
+      if (uri == null || !uri.hasAuthority) {
+        throw SingBoxSubscriptionException(
+          'Invalid URL: ${subscription.url}',
+          url: subscription.url,
+        );
+      }
+      response = await downloadSubscription(
+        uri,
+        userAgent:
+            subscription.userAgent ??
+            subscriptionUserAgent ??
+            _defaultSubscriptionUserAgent,
+        headers: subscription.headers,
+        timeout: subscriptionTimeout,
+      );
+      outbounds = SingBoxShareLink.parseSubscription(response.body);
+      if (outbounds.isEmpty) {
+        throw SingBoxSubscriptionException(
+          'No supported servers found',
+          url: subscription.url,
+        );
+      }
+    } on SingBoxSubscriptionException catch (e) {
+      _observer.warning('Subscription download failed', {
+        'id': subscription.id,
+        'error': e.message,
+      });
+      if (!isNew) {
+        await _synchronized(() async {
+          final subscriptions = await getSubscriptions();
+          final index = subscriptions.indexWhere(
+            (s) => s.id == subscription.id,
+          );
+          if (index < 0) return;
+          subscriptions[index] = subscriptions[index].copyWith(
+            lastError: e.message,
+          );
+          await _writeSubscriptions(subscriptions);
+        });
+      }
+      rethrow;
+    }
+
+    return _synchronized(() async {
+      final subscriptions = await getSubscriptions();
+      final index = subscriptions.indexWhere((s) => s.id == subscription.id);
+      if (!isNew && index < 0) {
+        throw SingBoxSubscriptionException(
+          'The subscription was removed during the update',
+          url: subscription.url,
+        );
+      }
+      final current = isNew ? subscription : subscriptions[index];
+      final headers = response.headers;
+      final uri = Uri.parse(current.url);
+      final servers = await getServerConfigs();
+      final previous = {
+        for (final s in servers)
+          if (s.subscriptionId == current.id) s.id: s,
+      };
+      final fresh = [
+        for (final outbound in outbounds)
+          SingBoxServerConfig.fromOutbound(
+            outbound.json,
+            id: '${current.id}/${outbound.tag}',
+            name: outbound.name ?? outbound.tag,
+            link: outbound.link,
+            subscriptionId: current.id,
+          ).copyWith(
+            enabled: previous['${current.id}/${outbound.tag}']?.enabled,
+          ),
+      ];
+      final firstIndex = servers.indexWhere(
+        (s) => s.subscriptionId == current.id,
+      );
+      final others = servers.where((s) => s.subscriptionId != current.id);
+      // The new servers take the place of the old ones (everything before
+      // the first old server belongs to other subscriptions).
+      final merged =
+          others.toList()
+            ..insertAll(firstIndex < 0 ? others.length : firstIndex, fresh);
+      await _writeServers(merged);
+
+      final freshIds = {for (final s in fresh) s.id};
+      await _forgetRemovedServers([
+        for (final id in previous.keys)
+          if (!freshIds.contains(id)) id,
+      ]);
+      for (final server in fresh) {
+        if (!previous.containsKey(server.id)) {
+          _observer.onServerConfigAdded(server.id, server.name);
+        }
+      }
+
+      final updated = SingBoxSubscription(
+        id: current.id,
+        name:
+            current.name.isNotEmpty
+                ? current.name
+                : headers.name ?? (uri.host.isEmpty ? current.url : uri.host),
+        url: current.url,
+        userAgent: current.userAgent,
+        headers: current.headers,
+        autoUpdate: current.autoUpdate,
+        updateInterval: current.updateInterval,
+        providerUpdateInterval: headers.updateInterval,
+        // Millisecond precision, like the stored value.
+        lastUpdated: DateTime.fromMillisecondsSinceEpoch(
+          DateTime.now().millisecondsSinceEpoch,
+        ),
+        serverCount: fresh.length,
+        upload: headers.upload,
+        download: headers.download,
+        total: headers.total,
+        expire: headers.expire,
+        webPageUrl: headers.webPageUrl,
+        supportUrl: headers.supportUrl,
+        announce: headers.announce,
+      );
+      if (isNew) {
+        subscriptions.add(updated);
+      } else {
+        subscriptions[index] = updated;
+      }
+      await _writeSubscriptions(subscriptions);
+      _observer.info(isNew ? 'Subscription added' : 'Subscription updated', {
+        'id': updated.id,
+        'servers': updated.serverCount,
+      });
+      return updated;
+    });
+  }
+
+  /// Reports removed server ids and clears the active server if it was one
+  /// of them.
+  Future<void> _forgetRemovedServers(List<String> removed) async {
+    if (removed.isEmpty) return;
+    for (final id in removed) {
+      _observer.onServerConfigRemoved(id);
+    }
+    final active = await _storage.readString(
+      SingBoxStorage.keyActiveServerConfig,
+    );
+    if (active != null && removed.contains(active)) await _setActiveId(null);
+  }
 
   // ===========================================================================
   // Helpers

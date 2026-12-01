@@ -13,10 +13,13 @@ import 'src/models/connection.dart';
 import 'src/models/connection_stats.dart';
 import 'src/models/connection_status.dart';
 import 'src/models/log_entry.dart';
+import 'src/models/lx_observability.dart';
 import 'src/models/network_quality.dart';
 import 'src/models/outbound_group.dart';
+import 'src/models/settings.dart';
 import 'src/models/sing_box_notification.dart';
 import 'src/models/stun_result.dart';
+import 'src/models/system_proxy_status.dart';
 import 'src/options.dart';
 
 /// An implementation of [SingBoxPlatform] that uses method and event
@@ -75,7 +78,13 @@ class MethodChannelSingBox extends SingBoxPlatform {
 
   /// Event channel for STUN tests.
   @visibleForTesting
+  /// Event channel for the STUN test.
+  @visibleForTesting
   final stunEventChannel = const EventChannel('sing_box/stun');
+
+  /// Event channel for DNS queries of the running core (sing-box-lx).
+  @visibleForTesting
+  final dnsQueriesEventChannel = const EventChannel('sing_box/dns_queries');
 
   late final Stream<SingBoxConnectionState> _state = _events(
     statusEventChannel,
@@ -87,10 +96,11 @@ class MethodChannelSingBox extends SingBoxPlatform {
     (event) => SingBoxConnectionStats.fromMap(event as Map),
   );
 
-  late final Stream<SingBoxLogEvent> _logs = _events(
-    logsEventChannel,
-    (event) => SingBoxLogEvent.fromMap(event as Map),
-  ).where((event) => event != null).cast<SingBoxLogEvent>();
+  late final Stream<SingBoxLogEvent> _logs =
+      _events(
+        logsEventChannel,
+        (event) => SingBoxLogEvent.fromMap(event as Map),
+      ).where((event) => event != null).cast<SingBoxLogEvent>();
 
   late final Stream<List<SingBoxOutboundGroup>> _groups = _events(
     groupsEventChannel,
@@ -115,6 +125,11 @@ class MethodChannelSingBox extends SingBoxPlatform {
   late final Stream<SingBoxNotification> _notifications = _events(
     notificationsEventChannel,
     (event) => SingBoxNotification.fromMap(event as Map),
+  );
+
+  late final Stream<SingBoxDnsQuery> _dnsQueries = _events(
+    dnsQueriesEventChannel,
+    (event) => SingBoxDnsQuery.fromMap(event as Map),
   );
 
   static List<T> _list<T>(
@@ -230,11 +245,20 @@ class MethodChannelSingBox extends SingBoxPlatform {
   // ---------------------------------------------------------------------------
 
   @override
-  Future<void> start(String config, {bool disableMemoryLimit = false}) =>
-      _invoke<void>('start', {
-        'config': config,
-        'disableMemoryLimit': disableMemoryLimit,
-      });
+  Future<void> start(
+    String config, {
+    bool disableMemoryLimit = false,
+    SingBoxOomKiller oomKiller = SingBoxOomKiller.platformDefault,
+    int memoryLimit = 0,
+  }) {
+    final mode = disableMemoryLimit ? SingBoxOomKiller.off : oomKiller;
+    return _invoke<void>('start', {
+      'config': config,
+      'disableMemoryLimit': mode == SingBoxOomKiller.off,
+      'oomKiller': mode.name,
+      'memoryLimit': memoryLimit,
+    });
+  }
 
   @override
   Future<void> stop() => _invoke<void>('stop');
@@ -277,6 +301,31 @@ class MethodChannelSingBox extends SingBoxPlatform {
   Future<void> urlTest(String tag) => _invoke<void>('urlTest', {'tag': tag});
 
   @override
+  Future<void> startProbe(String config) =>
+      _invoke<void>('startProbe', {'config': config});
+
+  @override
+  Future<void> stopProbe() => _invoke<void>('stopProbe');
+
+  @override
+  Future<SingBoxNativePingResult> pingServer({
+    required String method,
+    required String host,
+    int? port,
+    required Duration timeout,
+  }) async {
+    final result = await _invoke<Map<dynamic, dynamic>>('pingServer', {
+      'method': method,
+      'host': host,
+      'port': port,
+      'timeoutMs': timeout.inMilliseconds,
+    });
+    return result == null
+        ? const SingBoxNativePingResult(success: false, error: 'No result')
+        : SingBoxNativePingResult.fromMap(result);
+  }
+
+  @override
   Future<void> setClashMode(String mode) =>
       _invoke<void>('setClashMode', {'mode': mode});
 
@@ -288,11 +337,49 @@ class MethodChannelSingBox extends SingBoxPlatform {
   Future<void> closeAllConnections() => _invoke<void>('closeAllConnections');
 
   @override
+  Future<SingBoxSystemProxyStatus> getSystemProxyStatus() async {
+    final map = await _invoke<Map<dynamic, dynamic>>('getSystemProxyStatus');
+    return map == null
+        ? SingBoxSystemProxyStatus.unavailable
+        : SingBoxSystemProxyStatus.fromMap(map);
+  }
+
+  @override
+  Future<void> setSystemProxyEnabled(bool enabled) =>
+      _invoke<void>('setSystemProxyEnabled', {'enabled': enabled});
+
+  @override
   Future<void> clearLogs() => _invoke<void>('clearLogs');
 
   @override
   Future<void> setGroupExpand(String groupTag, bool expand) =>
       _invoke<void>('setGroupExpand', {'groupTag': groupTag, 'expand': expand});
+
+  // ---------------------------------------------------------------------------
+  // sing-box-lx observability
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<List<SingBoxPoolSlot>> getPool(String groupTag) async {
+    final result = await _invoke<List<Object?>>('getPool', {
+      'groupTag': groupTag,
+    });
+    if (result == null) return const [];
+    return result
+        .whereType<Map<dynamic, dynamic>>()
+        .map(SingBoxPoolSlot.fromMap)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<List<SingBoxRuleSnapshot>> getRules() async {
+    final result = await _invoke<List<Object?>>('getRules');
+    if (result == null) return const [];
+    return result
+        .whereType<Map<dynamic, dynamic>>()
+        .map(SingBoxRuleSnapshot.fromMap)
+        .toList(growable: false);
+  }
 
   // ---------------------------------------------------------------------------
   // Storage
@@ -330,6 +417,9 @@ class MethodChannelSingBox extends SingBoxPlatform {
 
   @override
   Stream<List<SingBoxConnection>> watchConnections() => _connections;
+
+  @override
+  Stream<SingBoxDnsQuery> watchDnsQueries() => _dnsQueries;
 
   @override
   Stream<SingBoxNotification> watchNotifications() => _notifications;

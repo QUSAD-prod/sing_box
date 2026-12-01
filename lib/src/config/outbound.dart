@@ -19,6 +19,7 @@ import 'share_link.dart';
 /// print(outbound.tag);        // My server
 /// print(outbound.toJson());   // {"type":"trojan","tag":"My server",...}
 /// ```
+/// {@category Config toolkit}
 class SingBoxOutbound {
   SingBoxOutbound._({
     required this.type,
@@ -157,10 +158,11 @@ class SingBoxOutbound {
 
   @override
   String toString() {
-    final address = server == null
-        ? ''
-        : ', server: ${server!.contains(':') ? '[$server]' : server}'
-              '${serverPort == null ? '' : ':$serverPort'}';
+    final address =
+        server == null
+            ? ''
+            : ', server: ${server!.contains(':') ? '[$server]' : server}'
+                '${serverPort == null ? '' : ':$serverPort'}';
     return 'SingBoxOutbound(type: $type, tag: $tag$address)';
   }
 }

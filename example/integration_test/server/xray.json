@@ -1,0 +1,35 @@
+{
+  "log": {"loglevel": "info"},
+  "inbounds": [
+    {
+      "tag": "xhttp", "listen": "127.0.0.1", "port": 10087, "protocol": "vless",
+      "settings": {"clients": [{"id": "b831381d-6324-4d53-ad4f-8cda48b30811"}], "decryption": "none"},
+      "streamSettings": {"network": "xhttp", "xhttpSettings": {"path": "/xhttp"}}
+    },
+    {
+      "tag": "xhttp-reality", "listen": "127.0.0.1", "port": 10088, "protocol": "vless",
+      "settings": {"clients": [{"id": "b831381d-6324-4d53-ad4f-8cda48b30811"}], "decryption": "none"},
+      "streamSettings": {
+        "network": "xhttp", "xhttpSettings": {"path": "/xr"},
+        "security": "reality",
+        "realitySettings": {
+          "target": "www.microsoft.com:443", "serverNames": ["www.microsoft.com"],
+          "privateKey": "IE931epSb_kYCdxSchrTxKaVrqP1d4CrP96LGSuEh2Q", "shortIds": ["0123abcd"]
+        }
+      }
+    },
+    {
+      "tag": "vless-pq", "listen": "127.0.0.1", "port": 10089, "protocol": "vless",
+      "settings": {
+        "clients": [{"id": "b831381d-6324-4d53-ad4f-8cda48b30811"}],
+        "decryption": "mlkem768x25519plus.native.600s.xdZLZmKEeKtcNNrpeAuhQ_XKpczVmE2_glOf0D9d-LP5sZZWPMz9ZXwkEk2hXtel_Wt7XXVlgEpDyAnuFmhQYQ"
+      },
+      "streamSettings": {"network": "raw"}
+    }
+  ],
+  "outbounds": [
+    {"tag": "direct", "protocol": "freedom"},
+    {"tag": "probe", "protocol": "freedom", "settings": {"redirect": "127.0.0.1:18080", "finalRules": [{"action": "allow", "ip": ["127.0.0.1/32"]}]}}
+  ],
+  "routing": {"rules": [{"ip": ["203.0.113.80"], "outboundTag": "probe"}]}
+}

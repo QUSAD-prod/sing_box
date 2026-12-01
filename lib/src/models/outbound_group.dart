@@ -1,5 +1,6 @@
 /// An outbound (proxy server or built-in outbound) with its latest URL test
 /// result.
+/// {@category Models}
 class SingBoxOutboundItem {
   /// Creates an outbound item.
   const SingBoxOutboundItem({
@@ -62,6 +63,7 @@ class SingBoxOutboundItem {
 }
 
 /// A `selector` or `urltest` outbound group of the running configuration.
+/// {@category Models}
 class SingBoxOutboundGroup {
   /// Creates a group.
   const SingBoxOutboundGroup({

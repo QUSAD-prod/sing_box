@@ -1,3 +1,8 @@
+// The example keeps `package:flutter/material.dart` so that it still
+// builds with the plugin's minimum Flutter (3.29); the replacement
+// `package:material_ui/material_ui.dart` arrived in newer versions.
+// ignore_for_file: deprecated_member_use
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,32 +20,82 @@ class ToolsPage extends StatefulWidget {
 }
 
 class _ToolsPageState extends State<ToolsPage> {
+  static const _memoryLimits = [0, 50, 100, 200, 300, 500, 1024];
+
   final _singBox = SingBox.instance;
   SingBoxSettings _settings = const SingBoxSettings();
   bool? _vpnPermission;
   bool? _notificationPermission;
+  SingBoxSystemProxyStatus _systemProxy = SingBoxSystemProxyStatus.unavailable;
   SingBoxStunResult? _stun;
   bool _stunRunning = false;
+  StreamSubscription<SingBoxConnectionState>? _stateSub;
+  StreamSubscription<SingBoxDnsQuery>? _dnsSub;
+  final List<SingBoxDnsQuery> _dnsQueries = [];
+  List<SingBoxPoolSlot> _pool = const [];
+  List<SingBoxRuleSnapshot> _rules = const [];
 
   @override
   void initState() {
     super.initState();
     _reload();
+    _stateSub = _singBox.watchConnectionState().listen((state) {
+      if (state.status == SingBoxConnectionStatus.connected) {
+        _reloadObservability();
+      }
+    });
+    if (_singBox.core == SingBoxCore.lx) {
+      _dnsSub = SingBoxExtended.instance.watchDnsQueries().listen((query) {
+        if (!mounted) return;
+        setState(() {
+          _dnsQueries.insert(0, query);
+          if (_dnsQueries.length > 5) _dnsQueries.removeLast();
+        });
+      });
+      _reloadObservability();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stateSub?.cancel();
+    _dnsSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reloadObservability() async {
+    if (_singBox.core != SingBoxCore.lx || !_singBox.isConnected) return;
+    try {
+      final pool = await SingBoxExtended.instance.getPool(
+        SingBoxConfigBuilder.autoTag,
+      );
+      final rules = await SingBoxExtended.instance.getRules();
+      if (!mounted) return;
+      setState(() {
+        _pool = pool;
+        _rules = rules;
+      });
+    } on SingBoxException {
+      // The tunnel stopped while the queries were in flight.
+    }
   }
 
   Future<void> _reload() async {
     final settings = await _singBox.getSettings();
     final vpn = await _singBox.hasVpnPermission();
     final notifications = await _singBox.hasNotificationPermission();
+    final systemProxy = await _singBox.getSystemProxyStatus();
+    await _reloadObservability();
     if (!mounted) return;
     setState(() {
+      _systemProxy = systemProxy;
       _settings = settings;
       _vpnPermission = vpn;
       _notificationPermission = notifications;
     });
   }
 
-  Future<void> _set(String key, bool value) async {
+  Future<void> _set(String key, Object value) async {
     await _singBox.updateSetting(key, value);
     await _reload();
   }
@@ -75,21 +130,22 @@ class _ToolsPageState extends State<ToolsPage> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Generated config'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            text,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+      builder:
+          (context) => AlertDialog(
+            title: const Text('Generated config'),
+            content: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -113,14 +169,22 @@ class _ToolsPageState extends State<ToolsPage> {
               Platform.isIOS ? 'VPN On Demand' : 'Restart by the system',
             ),
             value: _settings.autoReconnectOnDisconnect,
-            onChanged: (v) =>
-                _set(SingBoxSettings.keyAutoReconnectOnDisconnect, v),
+            onChanged:
+                (v) => _set(SingBoxSettings.keyAutoReconnectOnDisconnect, v),
           ),
           if (Platform.isAndroid) ...[
             SwitchListTile(
               title: const Text('Start on boot'),
               value: _settings.startOnBoot,
               onChanged: (v) => _set(SingBoxSettings.keyStartOnBoot, v),
+            ),
+            SwitchListTile(
+              title: const Text('Allow bypass'),
+              subtitle: const Text(
+                'Apps may leave the VPN; applied on connect',
+              ),
+              value: _settings.allowBypass,
+              onChanged: (v) => _set(SingBoxSettings.keyAllowBypass, v),
             ),
             SwitchListTile(
               title: const Text('Quick Settings tile'),
@@ -150,6 +214,112 @@ class _ToolsPageState extends State<ToolsPage> {
               if (v && Platform.isAndroid) await _singBox.openVpnSettings();
             },
           ),
+          const SectionHeader('Memory limit (applied on connect)'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SegmentedButton<SingBoxOomKiller>(
+              segments: const [
+                ButtonSegment(
+                  value: SingBoxOomKiller.platformDefault,
+                  label: Text('Default'),
+                ),
+                ButtonSegment(value: SingBoxOomKiller.off, label: Text('Off')),
+                ButtonSegment(
+                  value: SingBoxOomKiller.reportOnly,
+                  label: Text('Report'),
+                ),
+                ButtonSegment(
+                  value: SingBoxOomKiller.enabled,
+                  label: Text('On'),
+                ),
+              ],
+              selected: {_settings.oomKiller},
+              onSelectionChanged:
+                  (s) => _set(SingBoxSettings.keyOomKiller, s.first),
+            ),
+          ),
+          ListTile(
+            title: const Text('Memory limit'),
+            subtitle: Text(
+              _settings.memoryLimitMb == 0
+                  ? 'Platform default'
+                  : '${_settings.memoryLimitMb} MiB',
+            ),
+            trailing: DropdownButton<int>(
+              value:
+                  _memoryLimits.contains(_settings.memoryLimitMb)
+                      ? _settings.memoryLimitMb
+                      : 0,
+              items: [
+                for (final mb in _memoryLimits)
+                  DropdownMenuItem(
+                    value: mb,
+                    child: Text(mb == 0 ? 'Default' : '$mb MiB'),
+                  ),
+              ],
+              onChanged: (mb) {
+                if (mb != null) _set(SingBoxSettings.keyMemoryLimitMb, mb);
+              },
+            ),
+          ),
+          const SectionHeader('Local proxy'),
+          SwitchListTile(
+            title: const Text('HTTP/SOCKS5 proxy on 127.0.0.1:2080'),
+            subtitle: const Text('Set as the system proxy; applied on connect'),
+            value: _singBox.configOptions.localProxy != null,
+            onChanged:
+                (v) => setState(() {
+                  // Through the map: copyWith cannot reset localProxy to null.
+                  final options =
+                      _singBox.configOptions.toMap()..remove('localProxy');
+                  _singBox.configOptions = SingBoxConfigOptions.fromMap({
+                    ...options,
+                    if (v)
+                      'localProxy':
+                          const SingBoxLocalProxy(systemProxy: true).toMap(),
+                  });
+                }),
+          ),
+          if (Platform.isAndroid)
+            SwitchListTile(
+              title: const Text('Proxy-only mode (no VPN)'),
+              subtitle: const Text('Only the local proxy; applied on connect'),
+              value:
+                  _singBox.configOptions.inboundMode ==
+                  SingBoxInboundMode.proxyOnly,
+              onChanged:
+                  (v) => setState(() {
+                    _singBox.configOptions = _singBox.configOptions.copyWith(
+                      inboundMode:
+                          v
+                              ? SingBoxInboundMode.proxyOnly
+                              : SingBoxInboundMode.tun,
+                    );
+                  }),
+            ),
+          if (connected)
+            SwitchListTile(
+              title: const Text('System proxy'),
+              subtitle: Text(
+                _systemProxy.available
+                    ? 'Toggles the proxy without changing the config'
+                    : 'Not available in this configuration',
+              ),
+              value: _systemProxy.enabled,
+              onChanged:
+                  _systemProxy.available
+                      ? (v) async {
+                        try {
+                          await _singBox.setSystemProxyEnabled(v);
+                        } on SingBoxException catch (e) {
+                          if (context.mounted) {
+                            showMessage(context, e.message, error: true);
+                          }
+                        }
+                        await _reload();
+                      }
+                      : null,
+            ),
           const SectionHeader('Permissions'),
           ListTile(
             leading: const Icon(Icons.vpn_key_outlined),
@@ -215,11 +385,49 @@ class _ToolsPageState extends State<ToolsPage> {
                 _stun == null
                     ? ''
                     : 'Mapping: ${_stun!.natMapping.name}, '
-                          'filtering: ${_stun!.natFiltering.name}, '
-                          'latency: ${_stun!.latency?.inMilliseconds ?? '-'} ms',
+                        'filtering: ${_stun!.natFiltering.name}, '
+                        'latency: ${_stun!.latency?.inMilliseconds ?? '-'} ms',
               ),
             ),
             const _ConnectionsSection(),
+            if (_singBox.core == SingBoxCore.lx) ...[
+              const SectionHeader('sing-box-lx observability'),
+              ListTile(
+                title: Text(
+                  _pool.isEmpty
+                      ? 'Round-robin pool of "auto": empty (not round-robin)'
+                      : 'Round-robin pool: '
+                          '${_pool.map((s) => '${s.tag} (${s.delay} ms)').join(', ')}',
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _reloadObservability,
+                ),
+              ),
+              ListTile(
+                title: Text(
+                  '${_rules.length} rules '
+                  '(${_rules.where((r) => r.isDns).length} DNS)',
+                ),
+              ),
+              if (_dnsQueries.isEmpty)
+                const ListTile(title: Text('No DNS queries yet'))
+              else
+                for (final query in _dnsQueries)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      query.failed ? Icons.error_outline : Icons.dns_outlined,
+                    ),
+                    title: Text(query.domain),
+                    subtitle: Text(
+                      query.failed
+                          ? 'failed: ${query.error}'
+                          : '${query.dnsServer} · '
+                              '${query.answers.map((a) => a.rData).join(', ')}',
+                    ),
+                  ),
+            ],
           ],
           const SectionHeader('Debug'),
           ListTile(
@@ -229,11 +437,12 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
           FutureBuilder<String>(
             future: _singBox.getSingBoxVersion(),
-            builder: (context, snapshot) => ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('sing-box core'),
-              subtitle: Text(snapshot.data ?? '…'),
-            ),
+            builder:
+                (context, snapshot) => ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('sing-box core'),
+                  subtitle: Text(snapshot.data ?? '…'),
+                ),
           ),
         ],
       ),
@@ -250,10 +459,11 @@ class _ConnectionsSection extends StatelessWidget {
     return StreamBuilder<List<SingBoxConnection>>(
       stream: singBox.watchConnections(),
       builder: (context, snapshot) {
-        final active = (snapshot.data ?? const [])
-            .where((c) => c.isActive)
-            .take(50)
-            .toList();
+        final active =
+            (snapshot.data ?? const [])
+                .where((c) => c.isActive)
+                .take(50)
+                .toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

@@ -31,6 +31,7 @@ internal class ServiceNotification(
 ) {
     private val manager = NotificationManagerCompat.from(service)
     private var options = NotificationOptions()
+    @Volatile
     private var builder: NotificationCompat.Builder? = null
     private var trafficSession: CommandSession? = null
     private var screenReceiverRegistered = false

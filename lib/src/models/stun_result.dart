@@ -1,4 +1,5 @@
 /// NAT mapping behaviour detected by a STUN test (RFC 4787).
+/// {@category Diagnostics}
 enum SingBoxNatMapping {
   /// Unknown or not yet measured.
   unknown,
@@ -30,6 +31,7 @@ enum SingBoxNatMapping {
 }
 
 /// NAT filtering behaviour detected by a STUN test (RFC 4787).
+/// {@category Diagnostics}
 enum SingBoxNatFiltering {
   /// Unknown or not yet measured.
   unknown,
@@ -51,6 +53,7 @@ enum SingBoxNatFiltering {
 }
 
 /// Progress or result of a STUN (NAT type / UDP connectivity) test.
+/// {@category Diagnostics}
 class SingBoxStunResult {
   /// Creates a STUN result.
   const SingBoxStunResult({

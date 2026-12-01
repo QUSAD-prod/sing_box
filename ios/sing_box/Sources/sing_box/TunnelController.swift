@@ -40,6 +40,10 @@ final class TunnelController {
     let paths: SingBoxPaths
     private(set) var manager: NETunnelProviderManager?
     private(set) var lastError: String?
+
+    /// Bumped on every start: async error collection must not resurrect a
+    /// stale error after a newer start (see [collectDisconnectError]).
+    private var startGeneration: UInt64 = 0
     private var lastStatus: NEVPNStatus = .invalid
     private var observers: [NSObjectProtocol] = []
     private var listeners: [UUID: (TunnelState) -> Void] = [:]
@@ -215,11 +219,16 @@ final class TunnelController {
         guard !userStopped, #available(iOS 16.0, *), let connection = manager?.connection else {
             return
         }
+        let generation = startGeneration
         Task { @MainActor in
             do {
                 try await connection.fetchLastDisconnectError()
             } catch {
                 let nsError = error as NSError
+                // A newer start cleared the error meanwhile: drop the stale one.
+                guard generation == self.startGeneration, self.lastStatus == .disconnected else {
+                    return
+                }
                 // Ignore "no error" style results.
                 if nsError.domain == NEVPNConnectionErrorDomain || !nsError.localizedDescription.isEmpty {
                     if let message = self.paths.readLastError() {
@@ -303,6 +312,9 @@ final class TunnelController {
         var includeAllNetworks = false
         var excludeLocalNetworks = true
         var excludeAPNs = true
+        var enforceRoutes = false
+        var excludeCellularServices = false
+        var excludeDeviceCommunication = false
 
         init() {}
 
@@ -311,6 +323,9 @@ final class TunnelController {
             includeAllNetworks = map.bool("includeAllNetworks") ?? false
             excludeLocalNetworks = map.bool("excludeLocalNetworks") ?? true
             excludeAPNs = map.bool("excludeAPNs") ?? true
+            enforceRoutes = map.bool("enforceRoutes") ?? false
+            excludeCellularServices = map.bool("excludeCellularServices") ?? false
+            excludeDeviceCommunication = map.bool("excludeDeviceCommunication") ?? false
         }
     }
 
@@ -354,15 +369,20 @@ final class TunnelController {
         if let proto = manager.protocolConfiguration {
             proto.includeAllNetworks = options.includeAllNetworks
             proto.excludeLocalNetworks = options.excludeLocalNetworks
+            proto.enforceRoutes = options.enforceRoutes
             if #available(iOS 16.4, *) {
                 proto.excludeAPNs = options.excludeAPNs
+                proto.excludeCellularServices = options.excludeCellularServices
+            }
+            if #available(iOS 17.4, *) {
+                proto.excludeDeviceCommunication = options.excludeDeviceCommunication
             }
         }
     }
 
     // MARK: - Control
 
-    func start(config: String, disableMemoryLimit: Bool) async throws {
+    func start(config: String, oomKiller: String, memoryLimit: Int64) async throws {
         do {
             try await runInBackground { try SingBoxLibbox.checkConfig(config) }
         } catch {
@@ -373,7 +393,9 @@ final class TunnelController {
         } catch {
             throw PluginError.internalError("Writing the configuration failed: \(error.localizedDescription)")
         }
-        paths.defaults.set(disableMemoryLimit, forKey: SingBoxKeys.disableMemoryLimit)
+        paths.defaults.set(oomKiller, forKey: SingBoxKeys.oomKiller)
+        paths.defaults.set(NSNumber(value: memoryLimit), forKey: SingBoxKeys.memoryLimit)
+        paths.defaults.removeObject(forKey: SingBoxKeys.disableMemoryLimit)
         if !paths.isAppGroupContainer {
             Self.logger.error("starting without an app group container: the extension will not find the configuration")
         }
@@ -415,10 +437,12 @@ final class TunnelController {
 
         lastError = nil
         stopRequested = false
+        startGeneration &+= 1
         paths.writeLastError(nil)
         do {
             try manager.connection.startVPNTunnel(options: [
-                SingBoxKeys.startOptionDisableMemoryLimit: NSNumber(value: disableMemoryLimit),
+                SingBoxKeys.startOptionOomKiller: oomKiller as NSString,
+                SingBoxKeys.startOptionMemoryLimit: NSNumber(value: memoryLimit),
             ])
         } catch {
             let nsError = error as NSError
@@ -498,22 +522,63 @@ final class TunnelController {
 
     /// Asks the extension to re-read the configuration file and reload.
     private func sendReload() async throws {
-        guard let session = manager?.connection as? NETunnelProviderSession else {
-            throw PluginError.serviceNotRunning()
-        }
-        let message = try JSONSerialization.data(withJSONObject: [SingBoxKeys.messageCommand: SingBoxKeys.messageReload])
-        let response: Data? = try await withCheckedThrowingContinuation { continuation in
-            do {
-                try session.sendProviderMessage(message) { response in
-                    continuation.resume(returning: response)
-                }
-            } catch {
-                continuation.resume(throwing: error)
-            }
-        }
+        let response = try await sendMessage([SingBoxKeys.messageCommand: SingBoxKeys.messageReload])
         if let response, !response.isEmpty {
             throw SingBoxError(String(data: response, encoding: .utf8) ?? "reload failed")
         }
         onServiceRestarted?()
+    }
+
+    /// `pingServer` in the extension, whose sockets bypass the tunnel. A
+    /// failure to reach the extension is a failed measurement.
+    func ping(method: String, host: String, port: Int?, timeoutMs: Int) async -> [String: Any] {
+        var message: [String: Any] = [
+            SingBoxKeys.messageCommand: SingBoxKeys.messagePing,
+            "method": method,
+            "host": host,
+            "timeoutMs": timeoutMs,
+        ]
+        message["port"] = port
+        do {
+            let response = try await sendMessage(message)
+            if let response,
+               let result = try? JSONSerialization.jsonObject(with: response) as? [String: Any]
+            {
+                return result
+            }
+            let text = response.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            return ["success": false, "error": "The tunnel did not measure: \(text.isEmpty ? "no reply" : text)"]
+        } catch {
+            return ["success": false, "error": "The tunnel did not measure: \(error.localizedDescription)"]
+        }
+    }
+
+    private func sendMessage(_ object: [String: Any]) async throws -> Data? {
+        guard let session = manager?.connection as? NETunnelProviderSession else {
+            throw PluginError.serviceNotRunning()
+        }
+        let message = try JSONSerialization.data(withJSONObject: object)
+        // A frozen extension must not hang the caller forever: race the
+        // provider reply against a timeout.
+        return try await withThrowingTaskGroup(of: Data?.self) { group in
+            group.addTask {
+                try await withCheckedThrowingContinuation { continuation in
+                    do {
+                        try session.sendProviderMessage(message) { response in
+                            continuation.resume(returning: response)
+                        }
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+            group.addTask {
+                try await Task.sleep(nanoseconds: 15_000_000_000)
+                throw PluginError.serviceNotRunning("The tunnel did not answer within 15 s")
+            }
+            let result = try await group.next() ?? Data?.none
+            group.cancelAll()
+            return result
+        }
     }
 }

@@ -1,0 +1,30 @@
+{
+  "log": {"level": "info", "timestamp": true},
+  "endpoints": [
+    {
+      "type": "wireguard", "tag": "awg3-in", "system": false, "mtu": 1280,
+      "address": ["10.13.0.1/24"], "listen_port": 51830,
+      "private_key": "CHLBBS/wj+WWaT3mFsiW9CguZPE4hqMIuUzscrouVn4=",
+      "jc": 4, "jmin": 40, "jmax": 70, "s1": 15, "s2": 20, "s3": 30, "s4": 12,
+      "h1": 1, "h2": 2, "h3": 3, "h4": 4,
+      "header_protection_key": "UMwGaHnpTvlRsF9yO/KUzDfiZZiictXSyZpzXv0HiF4=",
+      "peers": [{"public_key": "40DL7+TgwcwEXfdFW8h96RXOL1IL9tlXyoG9BTCKp3E=", "allowed_ips": ["10.13.0.2/32"]}]
+    },
+    {
+      "type": "wireguard", "tag": "awg2-in", "system": false, "mtu": 1280,
+      "address": ["10.14.0.1/24"], "listen_port": 51831,
+      "private_key": "iCX9PxiZt6n7peskQBHcq2J9UsIcRRdbsIMSeld8KUE=",
+      "jc": 3, "jmin": 50, "jmax": 100, "s1": 20, "s2": 25,
+      "h1": "100000-200000", "h2": "300000-400000", "h3": "500000-600000", "h4": "700000-800000",
+      "i1": "<b 0x000100002112a442><r 12>",
+      "peers": [{"public_key": "teTBAiBp7wIEn4TjzOBNnmsPy7YW58q7kOC9cd/5Dn0=", "allowed_ips": ["10.14.0.2/32"]}]
+    }
+  ],
+  "outbounds": [{"type": "direct", "tag": "direct"}],
+  "route": {
+    "rules": [
+      {"ip_cidr": ["203.0.113.80/32"], "action": "route-options", "override_address": "127.0.0.1"}
+    ],
+    "final": "direct"
+  }
+}

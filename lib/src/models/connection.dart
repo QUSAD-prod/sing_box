@@ -2,6 +2,7 @@
 ///
 /// Delivered by `SingBox.watchConnections()`; contains both active and
 /// recently closed connections.
+/// {@category Models}
 class SingBoxConnection {
   /// Creates a connection.
   const SingBoxConnection({
@@ -33,6 +34,7 @@ class SingBoxConnection {
   factory SingBoxConnection.fromMap(Map<dynamic, dynamic> map) {
     int readInt(String key) => (map[key] as num?)?.toInt() ?? 0;
     String readString(String key) => map[key] as String? ?? '';
+    final createdAt = readInt('createdAt');
     final closedAt = readInt('closedAt');
     final process = map['processName'] as String?;
     return SingBoxConnection(
@@ -47,10 +49,12 @@ class SingBoxConnection {
       protocol: readString('protocol'),
       user: readString('user'),
       fromOutbound: readString('fromOutbound'),
-      createdAt: DateTime.fromMillisecondsSinceEpoch(readInt('createdAt')),
-      closedAt: closedAt > 0
-          ? DateTime.fromMillisecondsSinceEpoch(closedAt)
-          : null,
+      createdAt:
+          createdAt > 0
+              ? DateTime.fromMillisecondsSinceEpoch(createdAt)
+              : DateTime.now(),
+      closedAt:
+          closedAt > 0 ? DateTime.fromMillisecondsSinceEpoch(closedAt) : null,
       uploadSpeed: readInt('uplink'),
       downloadSpeed: readInt('downlink'),
       uploadTotal: readInt('uplinkTotal'),

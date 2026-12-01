@@ -29,14 +29,15 @@ together with both platform implementations and the Dart method channel.
   supported by the Android Gradle Plugin yet).
 - iOS: Xcode, CocoaPods (for the CocoaPods mode). VPN tunnels need a device and
   a paid Apple Developer team; the Simulator runs everything except the tunnel.
-- Go 1.25+ for building libbox or the sing-box CLI.
+- Go 1.26+ for building libbox or the sing-box CLI.
 
 ## The native core (libbox)
 
-The plugin downloads `libbox.aar` / `Libbox.xcframework.zip` from the GitHub
-release `libbox-v<LIBBOX_VERSION>` and verifies them with the SHA-256 pinned in
-`android/libbox.properties` and `ios/sing_box/Package.swift`. For development
-without that download, build and install local copies (git-ignored):
+The plugin downloads `libbox.aar` / `Libbox.xcframework.zip` (lx:
+`libbox-lx.aar` / `Libbox-lx.xcframework.zip`) from the combined GitHub
+release `libbox-for-<plugin version>` and verifies them with the SHA-256
+pinned in `android/libbox.properties` and `ios/sing_box/Package.swift`. For
+development without that download, build and install local copies (git-ignored):
 
 ```bash
 scripts/build_libbox.sh android apple --install
@@ -57,7 +58,12 @@ flutter pub publish --dry-run
 ```
 
 CI runs the same checks plus Android and iOS (SwiftPM and CocoaPods) builds of
-the example. The builds run only after the *libbox release* job confirmed that
+the example, the Android emulator end-to-end suites
+(`.github/scripts/android-e2e.sh`), and builds a fresh app made by the oldest
+supported Flutter
+(`MIN_FLUTTER` in `.github/workflows/ci.yml`, keep it in sync with
+`environment.flutter` in `pubspec.yaml`) for Android and iOS (CocoaPods and
+SwiftPM). The builds run only after the *libbox release* job confirmed that
 the libbox files of `LIBBOX_VERSION` are published with the pinned checksums
 (`scripts/verify_libbox_release.sh`).
 
@@ -79,6 +85,22 @@ Without `SING_BOX_BIN` the structural assertions still run and three tests are
 skipped. sing-box rejects unknown fields, so always run these tests after
 changing the config toolkit.
 
+Configs with sing-box-lx features (`test/config/lx_links_test.dart`) are
+checked by a sing-box-lx CLI of the `LIBBOX_LX_VERSION` in `SING_BOX_LX_BIN`
+(without it those checks are skipped silently). The fork needs its
+submodules; build it with the tags of the lx libbox:
+
+```bash
+git clone --depth 1 --branch v1.14.4-lx.25 https://github.com/Leadaxe/sing-box-lx.git /tmp/sing-box-lx
+git -C /tmp/sing-box-lx submodule update --init \
+  submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls
+(cd /tmp/sing-box-lx && go build -trimpath \
+  -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_xhttp,with_awg,with_lx_command,with_lx_chain,with_lx_idle_suspend,with_trusttunnel \
+  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.4-lx.25 -checklinkname=0" \
+  -o /tmp/sing-box-lx-cli ./cmd/sing-box)
+SING_BOX_BIN=/tmp/sing-box-cli SING_BOX_LX_BIN=/tmp/sing-box-lx-cli flutter test
+```
+
 ### Android end-to-end tests (emulator)
 
 ```bash
@@ -96,6 +118,27 @@ flutter test integration_test/vpn_e2e_test.dart -d emulator-5554 --dart-define=E
 servers in place, checks per-app lists, rule-set downloads, exact start errors
 and rapid toggles. For `permission_e2e_test.dart` stop the consent loop first
 (a fresh install has no consent).
+
+The sing-box-lx features run against real servers with an app built with the
+lx core. Start the servers with an [Xray-core](https://github.com/XTLS/Xray-core/releases)
+binary (VLESS + XHTTP in all modes, XHTTP + REALITY, VLESS encryption with
+ML-KEM-768; tested with v26.9.9) and the sing-box-lx CLI (AmneziaWG 2 and 3
+endpoints, see [Config tests](#config-tests-with-the-real-sing-box)):
+
+```bash
+SING_BOX_BIN=/tmp/sing-box-cli XRAY_BIN=/tmp/xray/xray SING_BOX_LX_BIN=/tmp/sing-box-lx-cli \
+  example/integration_test/server/run_e2e_server.sh &
+# host only: the lx CLI as the client of every server
+SING_BOX_LX_BIN=/tmp/sing-box-lx-cli E2E_LX_SERVERS=1 flutter test test/config/lx_servers_test.dart
+# through the VPN of the example app (local lx libbox, scripts/build_libbox.sh --core lx)
+cd example
+SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2
+```
+
+The server keys in `example/integration_test/server/` are test keys. Xray 26
+blocks private targets in `freedom` by default; `xray.json` allows the
+loopback probe with `finalRules`. The AmneziaWG server is the same fork, so
+interoperability with `amneziawg-go` itself is not covered.
 
 Lifecycle scenarios that cannot be automated well (closing the app, Quick
 Settings tile, boot start, app updates, Always-on VPN with lockdown) are checked

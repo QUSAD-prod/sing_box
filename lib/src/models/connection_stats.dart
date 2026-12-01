@@ -2,6 +2,7 @@
 ///
 /// Emitted about once per second by `SingBox.watchConnectionStats()` while
 /// the tunnel is connected.
+/// {@category Diagnostics}
 class SingBoxConnectionStats {
   /// Creates a statistics snapshot.
   const SingBoxConnectionStats({

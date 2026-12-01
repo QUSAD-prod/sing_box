@@ -2,10 +2,12 @@
 
 A release has up to two parts:
 
-1. **The native core** - the GitHub release `libbox-v<LIBBOX_VERSION>` with
-   `libbox.aar` and `Libbox.xcframework.zip`. Every plugin version downloads
-   these files at build time and checks their SHA-256, so they must exist
-   *before* the plugin is published. Needed once per sing-box version.
+1. **The native core** - the combined GitHub release `libbox-for-<plugin version>`
+   with `libbox.aar` / `Libbox.xcframework.zip` (sing-box) and `libbox-lx.aar` /
+   `Libbox-lx.xcframework.zip` (sing-box-lx), plus the source archive of each
+   core. Every plugin version downloads these files at build time and checks
+   their SHA-256, so they must exist *before* the plugin is published. Needed
+   once per plugin version.
 2. **The plugin** - version `x.y.z` from `pubspec.yaml`, published to
    [pub.dev](https://pub.dev/packages/sing_box), either automatically by pushing
    the tag `vx.y.z` or manually with `flutter pub publish`.
@@ -54,10 +56,12 @@ git grep -n -E "version: |s.version|^version = |sing_box: \^" -- pubspec.yaml io
 Run everything on the release commit. CONTRIBUTING.md explains each suite.
 
 ```bash
-# Static checks and unit tests (configs validated with the real sing-box CLI)
+# Static checks and unit tests. Configs are validated with the real sing-box
+# CLI; the lx configurations are only checked when SING_BOX_LX_BIN is set
+# (build it with scripts/build_libbox.sh --core lx tags, see CONTRIBUTING.md).
 dart format --output=none --set-exit-if-changed lib test example/lib example/integration_test
 flutter analyze && (cd example && flutter analyze)
-SING_BOX_BIN=/path/to/sing-box flutter test        # 0 skipped
+SING_BOX_BIN=/path/to/sing-box SING_BOX_LX_BIN=/path/to/sing-box-lx flutter test
 flutter pub publish --dry-run                       # 0 warnings
 
 # pub.dev score (160/160 expected once the release commit is on main)
@@ -79,7 +83,9 @@ Then the lifecycle scenarios with `lib/e2e_harness.dart`
 ([doc/android.md](android.md#checking-the-lifecycle-on-a-device)): Back /
 swipe from Recents while connected, Quick Settings tile, boot start, app update
 while connected, Always-on VPN with *Block connections without VPN* (no Stop
-action).
+action). Record the results in the
+[Release checklist](https://github.com/QUSAD-prod/sing_box/issues/new?template=release-checklist.md)
+issue template.
 
 iOS:
 
@@ -97,38 +103,43 @@ kill switch settings, a reboot with On Demand enabled.
 
 ## 3. Publish the libbox release
 
-Only when `libbox-v<LIBBOX_VERSION>` does not exist yet. The release must
-contain **exactly** the files whose SHA-256 is committed.
+Only when the combined release `libbox-for-<plugin version>` does not
+exist yet (one release for both cores; the tag encodes both versions). The
+release must contain **exactly** the files whose SHA-256 is committed.
 
 ```bash
-# Build (or keep the existing build/libbox/ files the checksums were taken from)
+# Build both cores (or keep the existing build/libbox/ and build/libbox-lx/
+# files the checksums were taken from)
 scripts/build_libbox.sh android apple
+scripts/build_libbox.sh android apple --core lx
 
 # Write their checksums into android/libbox.properties and ios/sing_box/Package.swift
 scripts/release_libbox.sh
-git add LIBBOX_VERSION android/libbox.properties ios/sing_box/Package.swift
-git commit -m "libbox <version>"
+git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
+git commit -m "libbox <version> + lx <lx version>"
 
-# Create the GitHub release libbox-v<version> with these two files
+# Create the combined GitHub release with the four binaries (libbox.aar,
+# Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 
-# Download them back and compare with the pinned checksums
+# Download them back and compare with the pinned checksums (both cores; the
+# publish workflow runs it too and stops when the release is missing)
 scripts/verify_libbox_release.sh
 ```
 
 Never replace the assets of an existing libbox release with different files:
 published plugin versions pin the old checksums and would stop building
-(`release_libbox.sh` refuses without `--force`). Build a new sing-box version
-instead. The `libbox` workflow only builds the files for inspection; it never
-publishes.
+(`release_libbox.sh` refuses without `--force`). Bump a core version instead
+(the combined tag changes with either). The `libbox` workflow only builds the
+files for inspection; it never publishes.
 
 ### Without GitHub releases
 
 The files can be hosted anywhere over HTTPS with the layout
-`<base>/libbox-v<version>/libbox.aar` and
-`<base>/libbox-v<version>/Libbox.xcframework.zip`. Point the plugin to it
-before publishing - `baseUrl` in `android/libbox.properties` (keep the
-`/libbox-v{version}` suffix) and `libboxBaseURL` in `ios/sing_box/Package.swift`
+`<base>/<release tag>/libbox.aar`, `<base>/<release tag>/Libbox.xcframework.zip`
+and the `libbox-lx.aar` / `Libbox-lx.xcframework.zip` pair of the lx core.
+Point the plugin to it before publishing - `baseUrl` / `lx.baseUrl` in
+`android/libbox.properties` and `libboxBaseURL` in `ios/sing_box/Package.swift`
 - and run `scripts/verify_libbox_release.sh`. App developers can also override
 the location per build: Android with `SING_BOX_LIBBOX_AAR` /
 `SING_BOX_LIBBOX_BASE_URL`, iOS CocoaPods with
@@ -138,12 +149,12 @@ with a local `Libbox.xcframework` in the plugin (see the platform guides).
 ## 4. Push the code
 
 ```bash
-git push origin 1.0.0                 # the release branch
+git push origin 1.1.0                 # the release branch
 ```
 
 Open a pull request into `main`, wait for CI (analysis, tests with the
 sing-box CLI, Android and iOS builds), then merge. If `main` has no other
-changes, a fast-forward also works: `git push origin 1.0.0:main`.
+changes, a fast-forward also works: `git push origin 1.1.0:main`.
 
 The release must be on `main` before publishing: pub.dev checks that the
 `repository` URL contains the same `pubspec.yaml`.
@@ -160,11 +171,11 @@ Choose **one** of the two ways for a version.
 
 ```bash
 git checkout main && git pull
-git tag -a v1.0.0 -m "sing_box 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "sing_box 1.1.0"
+git push origin v1.1.0
 ```
 
-or create a GitHub release with the new tag `v1.0.0` on `main` (*Releases ->
+or create a GitHub release with the new tag `v1.1.0` on `main` (*Releases ->
 Draft a new release*, paste the CHANGELOG section as notes). The
 `Publish to pub.dev` workflow then:
 
@@ -184,9 +195,9 @@ flutter pub publish                   # shows the file list, asks for confirmati
 ```
 
 The first time `flutter pub publish` opens a browser to sign in. With automated
-publishing enabled, do not push a `v1.0.0` tag afterwards (the workflow would
+publishing enabled, do not push a `v1.1.0` tag afterwards (the workflow would
 try to publish the same version and fail); create a tag with a different
-pattern if you want one, for example `release-1.0.0`.
+pattern if you want one, for example `release-1.1.0`.
 
 Published versions are immutable. A broken version can be *retracted* on the
 admin page within 7 days; the fix is always a new version.
@@ -199,17 +210,17 @@ admin page within 7 days; the fix is always a new version.
   download from the release:
   ```bash
   flutter create --platforms android,ios vpn_check && cd vpn_check
-  flutter pub add sing_box:^1.0.0
+  flutter pub add sing_box:^1.1.0
   flutter build apk --debug
   ```
-- Create the GitHub release `v1.0.0` with the CHANGELOG notes if you published
+- Create the GitHub release `v1.1.0` with the CHANGELOG notes if you published
   manually or only pushed a tag.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| Workflow: *Tag … does not match pubspec version* | Delete the tag (`git push origin :refs/tags/v1.0.0`), fix the version, tag again |
+| Workflow: *Tag … does not match pubspec version* | Delete the tag (`git push origin :refs/tags/v1.1.0`), fix the version, tag again |
 | Workflow: *libbox.aar is not downloadable* | Publish the libbox release (step 3) |
 | Workflow: pub.dev rejects the OIDC token | Automated publishing settings: repository, tag pattern `v{{version}}`, environment name |
 | *Version already exists* | Versions are immutable: bump the version |

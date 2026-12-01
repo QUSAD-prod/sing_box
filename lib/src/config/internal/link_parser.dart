@@ -2,9 +2,12 @@
 
 import 'dart:convert';
 
+import '../../models/core.dart';
 import '../../utils/validators.dart';
 import '../outbound.dart';
+import 'core_features.dart';
 import 'json_utils.dart';
+import 'trusttunnel_link.dart';
 import 'uri_parts.dart';
 
 /// Schemes understood by [parseShareLink].
@@ -27,6 +30,7 @@ const supportedSchemes = {
   'anytls',
   'wireguard',
   'wg',
+  'tt',
 };
 
 /// Shadowsocks methods supported by the sing-box outbound.
@@ -85,8 +89,9 @@ String? schemeOf(String link) {
 }
 
 /// Parses a share link. Throws [FormatException] with a descriptive
-/// message when the link is malformed or unsupported.
-SingBoxOutbound parseShareLink(String link, {String? tag}) {
+/// message when the link is malformed or unsupported, also when it needs
+/// sing-box-lx features that [core] (default: [linkedCore]) lacks.
+SingBoxOutbound parseShareLink(String link, {String? tag, SingBoxCore? core}) {
   final trimmed = link.trim();
   if (trimmed.isEmpty) throw const FormatException('Share link is empty');
   final scheme = schemeOf(trimmed);
@@ -117,6 +122,8 @@ SingBoxOutbound parseShareLink(String link, {String? tag}) {
       parsed = _anytls(trimmed);
     case 'wireguard' || 'wg':
       parsed = _wireguard(trimmed);
+    case 'tt':
+      parsed = _trustTunnel(trimmed);
     case 'ssr':
       throw FormatException('ShadowsocksR is not supported by sing-box', link);
     case 'vmess+ws' || 'naive+https' || 'naive+quic':
@@ -131,6 +138,7 @@ SingBoxOutbound parseShareLink(String link, {String? tag}) {
     for (final entry in parsed.json.entries)
       if (entry.key != 'type' && entry.key != 'tag') entry.key: entry.value,
   };
+  requireCore(json, core ?? linkedCore, trimmed);
   return SingBoxOutbound.fromJson(json, name: parsed.name, link: trimmed);
 }
 
@@ -148,7 +156,9 @@ String? _nonEmpty(String? value) {
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
 
-String _requireHost(String host, String link) {
+/// The trimmed server address; throws a [FormatException] for an empty or
+/// invalid one.
+String requireHost(String host, String link) {
   final h = host.trim();
   if (h.isEmpty) {
     throw FormatException('Share link has no server address', link);
@@ -228,7 +238,7 @@ Map<String, dynamic>? buildTls({
   }
   return {
     'enabled': true,
-    'server_name': ?serverName,
+    if (serverName != null) 'server_name': serverName,
     if (disableSni) 'disable_sni': true,
     if (insecure && !reality) 'insecure': true,
     if (alpn.isNotEmpty) 'alpn': alpn,
@@ -251,6 +261,8 @@ Map<String, dynamic>? buildTransport({
   String? serviceName,
   String? headerType,
   String? earlyData,
+  String? mode,
+  Object? extra,
 }) {
   final hostValue = _nonEmpty(host);
   var pathValue = _nonEmpty(path);
@@ -286,7 +298,7 @@ Map<String, dynamic>? buildTransport({
       }
       return {
         'type': 'ws',
-        'path': ?pathValue,
+        if (pathValue != null) 'path': pathValue,
         if (hostValue != null) 'headers': {'Host': hostValue},
         if (maxEarlyData != null && maxEarlyData > 0) ...{
           'max_early_data': maxEarlyData,
@@ -304,16 +316,24 @@ Map<String, dynamic>? buildTransport({
       return {
         'type': 'http',
         if (hostValue != null) 'host': _splitList(hostValue),
-        'path': ?pathValue,
+        if (pathValue != null) 'path': pathValue,
       };
     case 'httpupgrade':
-      return {'type': 'httpupgrade', 'host': ?hostValue, 'path': ?pathValue};
+      return {
+        'type': 'httpupgrade',
+        if (hostValue != null) 'host': hostValue,
+        if (pathValue != null) 'path': pathValue,
+      };
     case 'quic':
       return {'type': 'quic'};
     case 'xhttp' || 'splithttp':
-      throw FormatException(
-        'XHTTP transport is not supported by sing-box',
-        link,
+      // sing-box-lx only; the caller checks the core (core_features.dart).
+      return buildXhttpTransport(
+        link: link,
+        host: hostValue,
+        path: pathValue,
+        mode: mode,
+        extra: extra,
       );
     case 'kcp' || 'mkcp':
       throw FormatException(
@@ -325,7 +345,117 @@ Map<String, dynamic>? buildTransport({
   }
 }
 
-String? _flow(String? value, Map<String, dynamic>? transport, String link) {
+/// XHTTP modes of Xray and sing-box-lx.
+const xhttpModes = {'auto', 'packet-up', 'stream-up', 'stream-one'};
+
+/// Xray `extra` (XHTTP `splithttpSettings`) keys and their sing-box-lx names.
+const xhttpExtraKeys = {
+  'host': 'host',
+  'path': 'path',
+  'mode': 'mode',
+  'headers': 'headers',
+  'xPaddingBytes': 'x_padding_bytes',
+  'noGRPCHeader': 'no_grpc_header',
+  'noSSEHeader': 'no_sse_header',
+  'scMaxEachPostBytes': 'sc_max_each_post_bytes',
+  'scMinPostsIntervalMs': 'sc_min_posts_interval_ms',
+  'scMaxConcurrentPosts': 'sc_max_concurrent_posts',
+  'scMaxBufferedPosts': 'sc_max_buffered_posts',
+  'scStreamUpServerSecs': 'sc_stream_up_server_secs',
+  'serverMaxHeaderBytes': 'server_max_header_bytes',
+  'sessionPlacement': 'session_placement',
+  'sessionKey': 'session_key',
+  'seqPlacement': 'seq_placement',
+  'seqKey': 'seq_key',
+  'sessionIDTable': 'session_table',
+  'sessionIDLength': 'session_length',
+  'uplinkDataPlacement': 'uplink_data_placement',
+  'uplinkDataKey': 'uplink_data_key',
+  'uplinkChunkSize': 'uplink_chunk_size',
+  'uplinkHTTPMethod': 'uplink_http_method',
+  'xPaddingObfsMode': 'x_padding_obfs_mode',
+  'xPaddingPlacement': 'x_padding_placement',
+  'xPaddingKey': 'x_padding_key',
+  'xPaddingHeader': 'x_padding_header',
+  'xPaddingMethod': 'x_padding_method',
+};
+
+/// Xray `xmux` keys and their sing-box-lx names.
+const xmuxKeys = {
+  'maxConcurrency': 'max_concurrency',
+  'maxConnections': 'max_connections',
+  'cMaxReuseTimes': 'c_max_reuse_times',
+  'hMaxRequestTimes': 'h_max_request_times',
+  'hMaxReusableSecs': 'h_max_reusable_secs',
+  'hKeepAlivePeriod': 'h_keep_alive_period',
+};
+
+/// Xray range values: `{"from": a, "to": b}` becomes `"a-b"`; numbers,
+/// strings and `[a, b]` are kept (sing-box-lx accepts them).
+Object? _xhttpRange(Object? value) {
+  if (value is Map) {
+    final from = readInt(value['from']);
+    final to = readInt(value['to']);
+    if (from == null && to == null) return null;
+    return '${from ?? to}-${to ?? from}';
+  }
+  return value;
+}
+
+/// Builds the sing-box-lx `xhttp` transport from the Xray share link fields
+/// (`host`, `path`, `mode`) and [extra] (the Xray `splithttpSettings`
+/// object or its JSON text). Xray's `downloadSettings` has no sing-box-lx
+/// counterpart and is dropped.
+Map<String, dynamic> buildXhttpTransport({
+  required String link,
+  String? host,
+  String? path,
+  String? mode,
+  Object? extra,
+}) {
+  var settings = extra;
+  if (settings is String && settings.trim().isNotEmpty) {
+    try {
+      settings = jsonDecode(settings);
+    } on FormatException {
+      throw FormatException('XHTTP "extra" is not valid JSON', link);
+    }
+  }
+  final result = <String, dynamic>{'type': 'xhttp'};
+  if (settings is Map) {
+    for (final entry in settings.entries) {
+      final key = entry.key;
+      if (key == 'xmux' && entry.value is Map) {
+        final xmux = <String, dynamic>{
+          for (final x in (entry.value as Map).entries)
+            if (xmuxKeys[x.key] case final String name)
+              if (_xhttpRange(x.value) case final Object value) name: value,
+        };
+        if (xmux.isNotEmpty) result['xmux'] = xmux;
+        continue;
+      }
+      final name = xhttpExtraKeys[key];
+      if (name == null) continue;
+      final value = name == 'headers' ? entry.value : _xhttpRange(entry.value);
+      if (value == null || value == '') continue;
+      result[name] = value;
+    }
+  }
+  if (_nonEmpty(host) case final h?) result['host'] = h;
+  if (_nonEmpty(path) case final p?) result['path'] = p;
+  final modeValue = _nonEmpty(mode)?.toLowerCase() ?? result['mode'];
+  if (modeValue != null) {
+    if (!xhttpModes.contains(modeValue)) {
+      throw FormatException('Unsupported XHTTP mode "$modeValue"', link);
+    }
+    result['mode'] = modeValue;
+  }
+  return result;
+}
+
+/// The sing-box VLESS `flow` for [value]: Vision only on raw TCP; throws a
+/// [FormatException] for other flows.
+String? vlessFlow(String? value, Map<String, dynamic>? transport, String link) {
   final flow = value?.trim().toLowerCase();
   if (flow == null || flow.isEmpty || flow == 'none') return null;
   if (flow == 'xtls-rprx-vision' || flow == 'xtls-rprx-vision-udp443') {
@@ -335,7 +465,9 @@ String? _flow(String? value, Map<String, dynamic>? transport, String link) {
   throw FormatException('Unsupported VLESS flow "$value"', link);
 }
 
-String? _packetEncoding(String? value) {
+/// The sing-box `packet_encoding` (`xudp`, `packetaddr`, empty for `none`) or
+/// `null` when [value] is unknown.
+String? packetEncoding(String? value) {
   final encoding = value?.trim().toLowerCase();
   switch (encoding) {
     case 'xudp' || 'packetaddr':
@@ -352,30 +484,29 @@ _Parsed _vless(String link) {
   final p = splitLink(link);
   final uuid = percentDecode(p.userInfo ?? '').trim();
   if (uuid.isEmpty) throw FormatException('VLESS link has no UUID', link);
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 443);
-  final encryption = p.param(['encryption'])?.toLowerCase();
-  if (encryption != null && encryption != 'none') {
-    throw FormatException(
-      'VLESS encryption "$encryption" is not supported by sing-box',
-      link,
-    );
-  }
+  // The post-quantum layer of sing-box-lx (mlkem768x25519plus.…); the key
+  // is case-sensitive.
+  final encryption = p.param(['encryption']);
+  final hasEncryption =
+      encryption != null && encryption.toLowerCase() != 'none';
   final transport = _transportFromParams(p, link);
   final security = (p.param(['security']) ?? 'none').toLowerCase();
   final tls = _tlsFromParams(p, security, link);
-  final flow = _flow(p.param(['flow']), transport, link);
-  final encoding = _packetEncoding(p.param(['packetencoding']));
+  final flow = vlessFlow(p.param(['flow']), transport, link);
+  final encoding = packetEncoding(p.param(['packetencoding']));
   return _Parsed(
     {
       'type': 'vless',
       'server': host,
       'server_port': port,
       'uuid': uuid,
-      'flow': ?flow,
-      'packet_encoding': ?encoding,
-      'tls': ?tls,
-      'transport': ?transport,
+      if (hasEncryption) 'encryption': encryption,
+      if (flow != null) 'flow': flow,
+      if (encoding != null) 'packet_encoding': encoding,
+      if (tls != null) 'tls': tls,
+      if (transport != null) 'transport': transport,
     },
     p.fragment,
     host,
@@ -389,7 +520,7 @@ _Parsed _trojan(String link) {
   if (password.isEmpty) {
     throw FormatException('Trojan link has no password', link);
   }
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 443);
   final transport = _transportFromParams(p, link);
   final security = (p.param(['security']) ?? 'tls').toLowerCase();
@@ -400,8 +531,8 @@ _Parsed _trojan(String link) {
       'server': host,
       'server_port': port,
       'password': password,
-      'tls': ?tls,
-      'transport': ?transport,
+      if (tls != null) 'tls': tls,
+      if (transport != null) 'transport': transport,
     },
     p.fragment,
     host,
@@ -418,6 +549,8 @@ Map<String, dynamic>? _transportFromParams(LinkParts p, String link) {
     serviceName: p.param(['servicename', 'service_name']),
     headerType: p.param(['headertype', 'header_type']),
     earlyData: p.param(['ed']),
+    mode: p.param(['mode']),
+    extra: p.param(['extra']),
   );
 }
 
@@ -471,7 +604,7 @@ _Parsed _vmess(String link) {
   final p = splitLink(link);
   final uuid = percentDecode(p.userInfo ?? '').trim();
   if (uuid.isEmpty) throw FormatException('VMess link has no UUID', link);
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 443);
   final transport = _transportFromParams(p, link);
   final tls = _tlsFromParams(
@@ -485,13 +618,14 @@ _Parsed _vmess(String link) {
       'server': host,
       'server_port': port,
       'uuid': uuid,
-      'security': _vmessSecurity(p.param(['encryption', 'scy'])),
-      'alter_id': ?_positive(readInt(p.param(['alterid', 'aid']))),
-      'packet_encoding': ?_nonEmpty(
-        _packetEncoding(p.param(['packetencoding'])),
-      ),
-      'tls': ?tls,
-      'transport': ?transport,
+      'security': vmessSecurity(p.param(['encryption', 'scy'])),
+      if (_positive(readInt(p.param(['alterid', 'aid']))) case final aid?)
+        'alter_id': aid,
+      if (_nonEmpty(packetEncoding(p.param(['packetencoding'])))
+          case final encoding?)
+        'packet_encoding': encoding,
+      if (tls != null) 'tls': tls,
+      if (transport != null) 'transport': transport,
     },
     p.fragment,
     host,
@@ -501,7 +635,8 @@ _Parsed _vmess(String link) {
 
 int? _positive(int? value) => value != null && value > 0 ? value : null;
 
-String _vmessSecurity(String? value) {
+/// The VMess `security`; unknown values become `auto`.
+String vmessSecurity(String? value) {
   final security = value?.trim().toLowerCase();
   const known = {
     'auto',
@@ -523,7 +658,7 @@ _Parsed _vmessJson(String text, String? fragment, String link) {
   }
   if (decoded is! Map) throw FormatException('Malformed VMess JSON', link);
   final map = decoded;
-  final host = _requireHost(readString(map['add']) ?? '', link);
+  final host = requireHost(readString(map['add']) ?? '', link);
   final port = readInt(map['port']) ?? 443;
   if (port < 1 || port > 65535) {
     throw FormatException('Invalid VMess port ${map['port']}', link);
@@ -538,12 +673,20 @@ _Parsed _vmessJson(String text, String? fragment, String link) {
     path: readString(map['path']),
     serviceName: net == 'grpc' ? readString(map['path']) : null,
     headerType: readString(map['type']),
+    // v2rayN keeps the XHTTP mode in `type` (the header type field).
+    mode:
+        readString(map['mode']) ??
+        (xhttpModes.contains(readString(map['type'])?.toLowerCase())
+            ? readString(map['type'])
+            : null),
+    extra: map['extra'],
   );
   final tlsValue = (readString(map['tls']) ?? '').toLowerCase();
   final tls = buildTls(
-    security: tlsValue == 'tls' || tlsValue == '1' || tlsValue == 'true'
-        ? 'tls'
-        : 'none',
+    security:
+        tlsValue == 'tls' || tlsValue == '1' || tlsValue == 'true'
+            ? 'tls'
+            : 'none',
     link: link,
     sni: readString(map['sni']) ?? readString(map['peer']),
     fallbackSni: readString(map['host']),
@@ -562,10 +705,10 @@ _Parsed _vmessJson(String text, String? fragment, String link) {
       'server': host,
       'server_port': port,
       'uuid': uuid,
-      'security': _vmessSecurity(readString(map['scy'])),
-      'alter_id': ?_positive(readInt(map['aid'])),
-      'tls': ?tls,
-      'transport': ?transport,
+      'security': vmessSecurity(readString(map['scy'])),
+      if (_positive(readInt(map['aid'])) case final aid?) 'alter_id': aid,
+      if (tls != null) 'tls': tls,
+      if (transport != null) 'transport': transport,
     },
     name,
     host,
@@ -586,7 +729,7 @@ _Parsed _vmessShadowrocket(
   final security = userInfo.substring(0, colon);
   final uuid = userInfo.substring(colon + 1);
   final hostPort = splitHostPort(decoded.substring(at + 1));
-  final host = _requireHost(hostPort.host, link);
+  final host = requireHost(hostPort.host, link);
   final port = _port(hostPort.port, 443);
   final params = parseQuery(query);
   final obfs = (params['obfs'] ?? 'none').toLowerCase();
@@ -627,10 +770,11 @@ _Parsed _vmessShadowrocket(
       'server': host,
       'server_port': port,
       'uuid': uuid,
-      'security': _vmessSecurity(security),
-      'alter_id': ?_positive(readInt(params['alterid'])),
-      'tls': ?tls,
-      'transport': ?transport,
+      'security': vmessSecurity(security),
+      if (_positive(readInt(params['alterid'])) case final aid?)
+        'alter_id': aid,
+      if (tls != null) 'tls': tls,
+      if (transport != null) 'transport': transport,
     },
     _nonEmpty(params['remarks']) ?? fragment,
     host,
@@ -704,7 +848,7 @@ _Parsed _shadowsocks(String link) {
   if (password.isEmpty && method != 'none') {
     throw FormatException('Shadowsocks link has no password', link);
   }
-  final host = _requireHost(hostPort.host, link);
+  final host = requireHost(hostPort.host, link);
   final port = hostPort.port;
   if (port == null) throw FormatException('Shadowsocks link has no port', link);
   final params = parseQuery(query);
@@ -713,9 +857,10 @@ _Parsed _shadowsocks(String link) {
   final pluginValue = _nonEmpty(params['plugin']);
   if (pluginValue != null) {
     final semicolon = pluginValue.indexOf(';');
-    plugin = (semicolon < 0 ? pluginValue : pluginValue.substring(0, semicolon))
-        .trim()
-        .toLowerCase();
+    plugin =
+        (semicolon < 0 ? pluginValue : pluginValue.substring(0, semicolon))
+            .trim()
+            .toLowerCase();
     pluginOpts = semicolon < 0 ? null : pluginValue.substring(semicolon + 1);
     if (plugin == 'simple-obfs') plugin = 'obfs-local';
     if (plugin != 'obfs-local' && plugin != 'v2ray-plugin') {
@@ -733,8 +878,8 @@ _Parsed _shadowsocks(String link) {
       'server_port': port,
       'method': method,
       'password': password,
-      'plugin': ?plugin,
-      'plugin_opts': ?_nonEmpty(pluginOpts),
+      if (plugin != null) 'plugin': plugin,
+      if (_nonEmpty(pluginOpts) case final opts?) 'plugin_opts': opts,
       if (uot == true) 'udp_over_tcp': true,
     },
     fragment,
@@ -773,14 +918,17 @@ bool _portCovered(int port, List<String> ranges) => ranges.any((range) {
   return port >= int.parse(parts[0]) && port <= int.parse(parts[1]);
 });
 
-int? _mbps(String? value) {
+/// The leading positive number of a bandwidth such as `100`, `100 Mbps`.
+int? parseMbps(String? value) {
   if (value == null) return null;
   final match = RegExp(r'^\s*(\d+)').firstMatch(value);
   final number = match == null ? null : int.tryParse(match.group(1)!);
   return number != null && number > 0 ? number : null;
 }
 
-String? _durationParam(String? value) {
+/// A sing-box duration: plain numbers are seconds; `ms`, `s`, `m`, `h`
+/// suffixes are kept; anything else is `null`.
+String? durationParam(String? value) {
   final v = _nonEmpty(value);
   if (v == null) return null;
   if (RegExp(r'^\d+$').hasMatch(v)) return '${v}s';
@@ -791,7 +939,7 @@ _Parsed _hysteria2(String link) {
   final p = splitLink(link, allowPortList: true);
   var password = percentDecode(p.userInfo ?? '');
   if (password.isEmpty) password = p.param(['auth', 'password']) ?? '';
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   List<String>? ports;
   int? port = p.port;
   if (p.port == null && p.hostPort.portText.isNotEmpty) {
@@ -827,13 +975,18 @@ _Parsed _hysteria2(String link) {
       'type': 'hysteria2',
       'server': host,
       if (ports == null) 'server_port': port,
-      'server_ports': ?ports,
-      'hop_interval': ?_durationParam(p.param(['hop_interval', 'hopinterval'])),
-      'up_mbps': ?_mbps(p.param(['upmbps', 'up', 'up_mbps'])),
-      'down_mbps': ?_mbps(p.param(['downmbps', 'down', 'down_mbps'])),
-      'obfs': ?obfs,
+      if (ports != null) 'server_ports': ports,
+      if (durationParam(p.param(['hop_interval', 'hopinterval']))
+          case final interval?)
+        'hop_interval': interval,
+      if (parseMbps(p.param(['upmbps', 'up', 'up_mbps'])) case final up?)
+        'up_mbps': up,
+      if (parseMbps(p.param(['downmbps', 'down', 'down_mbps']))
+          case final down?)
+        'down_mbps': down,
+      if (obfs != null) 'obfs': obfs,
       'password': password,
-      'tls': ?tls,
+      if (tls != null) 'tls': tls,
     },
     p.fragment,
     host,
@@ -843,7 +996,7 @@ _Parsed _hysteria2(String link) {
 
 _Parsed _hysteria(String link) {
   final p = splitLink(link, allowPortList: true);
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   List<String>? ports;
   var port = p.port;
   if (port == null && p.hostPort.portText.isNotEmpty) {
@@ -878,12 +1031,12 @@ _Parsed _hysteria(String link) {
       'type': 'hysteria',
       'server': host,
       if (ports == null) 'server_port': port,
-      'server_ports': ?ports,
-      'up_mbps': _mbps(p.param(['upmbps', 'up', 'up_mbps'])) ?? 10,
-      'down_mbps': _mbps(p.param(['downmbps', 'down', 'down_mbps'])) ?? 50,
-      'obfs': ?obfs,
-      'auth_str': ?auth,
-      'tls': ?tls,
+      if (ports != null) 'server_ports': ports,
+      'up_mbps': parseMbps(p.param(['upmbps', 'up', 'up_mbps'])) ?? 10,
+      'down_mbps': parseMbps(p.param(['downmbps', 'down', 'down_mbps'])) ?? 50,
+      if (obfs != null) 'obfs': obfs,
+      if (auth != null) 'auth_str': auth,
+      if (tls != null) 'tls': tls,
     },
     p.fragment,
     host,
@@ -909,13 +1062,14 @@ _Parsed _tuic(String link) {
       link,
     );
   }
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 443);
-  final congestion = p.param([
-    'congestion_control',
-    'congestion-control',
-    'congestion',
-  ])?.toLowerCase();
+  final congestion =
+      p.param([
+        'congestion_control',
+        'congestion-control',
+        'congestion',
+      ])?.toLowerCase();
   final relay = p.param(['udp_relay_mode', 'udp-relay-mode'])?.toLowerCase();
   final alpn = _splitList(p.param(['alpn']));
   final tls = buildTls(
@@ -940,7 +1094,7 @@ _Parsed _tuic(String link) {
       if (relay == 'native' || relay == 'quic') 'udp_relay_mode': relay,
       if (p.flag(['reduce_rtt', 'zero_rtt_handshake']))
         'zero_rtt_handshake': true,
-      'tls': ?tls,
+      if (tls != null) 'tls': tls,
     },
     p.fragment,
     host,
@@ -978,7 +1132,7 @@ _Parsed _socks(String link, String scheme) {
     }
   }
   final p = splitLink(effective);
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 1080);
   final (username, password) = _credentials(p.userInfo);
   final version = switch (scheme) {
@@ -992,8 +1146,8 @@ _Parsed _socks(String link, String scheme) {
       'server': host,
       'server_port': port,
       if (version != '5') 'version': version,
-      'username': ?username,
-      'password': ?password,
+      if (username != null) 'username': username,
+      if (password != null) 'password': password,
     },
     p.fragment,
     host,
@@ -1009,27 +1163,28 @@ _Parsed _http(String link, String scheme) {
       link,
     );
   }
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final secure = scheme == 'https';
   final port = _port(p.port, secure ? 443 : 80);
   final (username, password) = _credentials(p.userInfo);
-  final tls = secure
-      ? buildTls(
-          security: 'tls',
-          link: link,
-          sni: p.param(['sni', 'peer']),
-          fallbackSni: host,
-          insecure: p.flag(['insecure', 'allowinsecure', 'skip-cert-verify']),
-        )
-      : null;
+  final tls =
+      secure
+          ? buildTls(
+            security: 'tls',
+            link: link,
+            sni: p.param(['sni', 'peer']),
+            fallbackSni: host,
+            insecure: p.flag(['insecure', 'allowinsecure', 'skip-cert-verify']),
+          )
+          : null;
   return _Parsed(
     {
       'type': 'http',
       'server': host,
       'server_port': port,
-      'username': ?username,
-      'password': ?password,
-      'tls': ?tls,
+      if (username != null) 'username': username,
+      if (password != null) 'password': password,
+      if (tls != null) 'tls': tls,
     },
     p.fragment,
     host,
@@ -1045,12 +1200,13 @@ _Parsed _anytls(String link) {
   if (password.isEmpty) {
     throw FormatException('AnyTLS link has no password', link);
   }
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 443);
   final tls = buildTls(
-    security: (p.param(['security']) ?? 'tls').toLowerCase() == 'reality'
-        ? 'reality'
-        : 'tls',
+    security:
+        (p.param(['security']) ?? 'tls').toLowerCase() == 'reality'
+            ? 'reality'
+            : 'tls',
     link: link,
     sni: p.param(['sni', 'peer']),
     alpn: _splitList(p.param(['alpn'])),
@@ -1065,7 +1221,7 @@ _Parsed _anytls(String link) {
       'server': host,
       'server_port': port,
       'password': password,
-      'tls': ?tls,
+      if (tls != null) 'tls': tls,
     },
     p.fragment,
     host,
@@ -1075,13 +1231,15 @@ _Parsed _anytls(String link) {
 
 // --- WireGuard -------------------------------------------------------------
 
-String? _normalizePrefix(String value) {
+/// [value] as a CIDR prefix (plain addresses get /32 or /128), or `null`.
+String? normalizePrefix(String value) {
   final v = value.trim();
   if (v.isEmpty) return null;
   return SingBoxValidators.normalizeCidr(v);
 }
 
-List<int>? _reserved(String? value) {
+/// WireGuard `reserved` bytes from `1,2,3` or base64, or `null`.
+List<int>? parseReserved(String? value) {
   final v = _nonEmpty(value);
   if (v == null) return null;
   if (v.contains(',') || RegExp(r'^\d+$').hasMatch(v)) {
@@ -1098,6 +1256,37 @@ List<int>? _reserved(String? value) {
   } on FormatException {
     return null;
   }
+}
+
+/// A number, or an `"N-M"` range string (AmneziaWG ranges); `null` for
+/// anything else.
+Object? intOrRange(String? value) {
+  final v = value?.trim();
+  if (v == null || v.isEmpty) return null;
+  if (int.tryParse(v) case final n?) return n;
+  final range = RegExp(r'^(\d+)\s*-\s*(\d+)$').firstMatch(v);
+  return range == null ? null : '${range[1]}-${range[2]}';
+}
+
+/// The AmneziaWG endpoint fields found by [lookup], which gets a field name
+/// in lower case without `_` (`jc`, `headerprotectionkey`), as the keys of
+/// share link queries and `.conf` files are written. Unset and zero values
+/// are left out.
+Map<String, dynamic> amneziaWgFields(String? Function(String key) lookup) {
+  final result = <String, dynamic>{};
+  for (final MapEntry(key: field, value: kind) in amneziaWgFieldKinds.entries) {
+    final raw = lookup(field.replaceAll('_', ''))?.trim();
+    if (raw == null || raw.isEmpty) continue;
+    final Object? value = switch (kind) {
+      'int' => int.tryParse(raw),
+      'range' => intOrRange(raw),
+      'bool' => const {'1', 'true', 'yes', 'on'}.contains(raw.toLowerCase()),
+      _ => raw,
+    };
+    if (value == null || value == 0 || value == false) continue;
+    result[field] = value;
+  }
+  return result;
 }
 
 _Parsed _wireguard(String link) {
@@ -1123,42 +1312,48 @@ _Parsed _wireguard(String link) {
     for (final a in _splitList(
       p.param(['address', 'local_address', 'localaddress', 'ip', 'addresses']),
     ))
-      if (_normalizePrefix(a) case final String prefix) prefix,
+      if (normalizePrefix(a) case final String prefix) prefix,
   ];
   if (addresses.isEmpty) {
     throw FormatException('WireGuard link has no local address', link);
   }
-  final host = _requireHost(p.host, link);
+  final host = requireHost(p.host, link);
   final port = _port(p.port, 51820);
   final allowed = [
     for (final a in _splitList(p.param(['allowedips', 'allowed_ips'])))
-      if (_normalizePrefix(a) case final String prefix) prefix,
+      if (normalizePrefix(a) case final String prefix) prefix,
   ];
   final keepalive = readInt(
     p.param(['keepalive', 'persistent_keepalive', 'persistentkeepalive']),
   );
   final mtu = readInt(p.param(['mtu']));
+  // AmneziaWG parameters (sing-box-lx only; the caller checks the core).
+  final amnezia = amneziaWgFields((key) => p.param([key, _snakeOf(key)]));
   return _Parsed(
     {
       'type': 'wireguard',
       if (mtu != null && mtu > 0) 'mtu': mtu,
       'address': addresses,
       'private_key': privateKey,
+      ...amnezia,
       'peers': [
         {
           'address': host,
           'port': port,
           'public_key': publicKey,
-          'pre_shared_key': ?p.param([
-            'presharedkey',
-            'pre_shared_key',
-            'preshared_key',
-            'psk',
-          ]),
+          if (p.param([
+                'presharedkey',
+                'pre_shared_key',
+                'preshared_key',
+                'psk',
+              ])
+              case final psk?)
+            'pre_shared_key': psk,
           'allowed_ips': allowed.isEmpty ? ['0.0.0.0/0', '::/0'] : allowed,
           if (keepalive != null && keepalive > 0)
             'persistent_keepalive_interval': keepalive,
-          'reserved': ?_reserved(p.param(['reserved'])),
+          if (parseReserved(p.param(['reserved'])) case final reserved?)
+            'reserved': reserved,
         },
       ],
     },
@@ -1166,6 +1361,15 @@ _Parsed _wireguard(String link) {
     host,
     port,
   );
+}
+
+/// The snake_case name of a compact AmneziaWG key (`headerprotectionkey` ->
+/// `header_protection_key`); other keys are returned unchanged.
+String _snakeOf(String compact) {
+  for (final field in amneziaWgFieldKinds.keys) {
+    if (field.replaceAll('_', '') == compact) return field;
+  }
+  return compact;
 }
 
 /// Converts a legacy (removed in sing-box 1.13) WireGuard *outbound*
@@ -1187,9 +1391,9 @@ Map<String, dynamic> convertLegacyWireGuard(Map<String, dynamic> outbound) {
     'address': outbound['server'],
     'port': outbound['server_port'] ?? 51820,
     'public_key': outbound['peer_public_key'],
-    'pre_shared_key': ?outbound['pre_shared_key'],
+    if (outbound['pre_shared_key'] case final psk?) 'pre_shared_key': psk,
     'allowed_ips': ['0.0.0.0/0', '::/0'],
-    'reserved': ?outbound['reserved'],
+    if (outbound['reserved'] case final reserved?) 'reserved': reserved,
   };
   result['peers'] = [peer];
   for (final key in const [
@@ -1202,4 +1406,67 @@ Map<String, dynamic> convertLegacyWireGuard(Map<String, dynamic> outbound) {
   }
   if (result['tag'] == null) result.remove('tag');
   return result;
+}
+
+/// TrustTunnel `tt://` deep link (TrustTunnel DEEP_LINK.md v2) into a
+/// `trusttunnel` outbound (sing-box-lx). One outbound per link: the first
+/// `addresses` entry is the node. The `dns_upstreams` of the official client
+/// and `anti_dpi` are not part of a sing-box outbound and are dropped;
+/// `subscription_url` links and endpoints with `client_random` rules are
+/// rejected with a clear message.
+_Parsed _trustTunnel(String link) {
+  final decoded = decodeTrustTunnelLink(link);
+  if (decoded.subscriptionUrl != null) {
+    throw FormatException(
+      'TrustTunnel subscription links are not supported: download the '
+      'subscription and parse its content instead',
+      link,
+    );
+  }
+  if (decoded.clientRandomPrefix != null ||
+      decoded.clientRandomAuthKey != null) {
+    throw FormatException(
+      'TrustTunnel client_random rules are not supported by the '
+      'sing-box-lx core',
+      link,
+    );
+  }
+  if (decoded.hostname.isEmpty ||
+      decoded.addresses.isEmpty ||
+      decoded.username.isEmpty ||
+      decoded.password.isEmpty) {
+    throw FormatException(
+      'TrustTunnel link is missing required fields '
+      '(hostname, address, username, password)',
+      link,
+    );
+  }
+  final address = splitHostPort(decoded.addresses.first);
+  final port = address.port;
+  if (address.host.isEmpty || port == null) {
+    throw FormatException(
+      'TrustTunnel link address "${decoded.addresses.first}" is not host:port',
+      link,
+    );
+  }
+  final quic = decoded.upstreamProtocol == TrustTunnelUpstreamProtocol.http3;
+  final json = <String, dynamic>{
+    'type': 'trusttunnel',
+    'server': address.host,
+    'server_port': port,
+    'username': decoded.username,
+    'password': decoded.password,
+    if (quic) 'quic': true,
+    if (!decoded.hasIpv6) 'domain_resolver': {'strategy': 'ipv4_only'},
+    'tls': {
+      'enabled': true,
+      'server_name': decoded.customSni ?? decoded.hostname,
+      if (!quic) 'utls': {'enabled': true, 'fingerprint': 'chrome'},
+      if (decoded.skipVerification) 'insecure': true,
+      if (decoded.certificate case final cert?)
+        'certificate': derChainToPem(cert),
+    },
+  };
+  final name = _nonEmpty(decoded.name);
+  return _Parsed(json, name, address.host, port);
 }
