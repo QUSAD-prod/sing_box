@@ -28,5 +28,15 @@ trap 'status=$?; kill -- -$SERVER_PID -$CONSENT_PID -$LOGCAT_PID 2>/dev/null || 
 
 cd "$GITHUB_WORKSPACE/example"
 flutter test integration_test/vpn_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2
+
+# The permission suite asserts that consent is absent: stop the grant loop
+# and revoke it, then bring the loop back for the lx suite (its reinstall
+# may reset the consent again).
+kill -- -$CONSENT_PID 2>/dev/null || true
+"$ADB" shell appops set com.qusadprod.sing_box_example ACTIVATE_VPN ignore
 flutter test integration_test/permission_e2e_test.dart -d emulator-5554
+cd "$GITHUB_WORKSPACE/example/integration_test/server"
+setsid ./grant_vpn_consent.sh >/dev/null 2>&1 &
+CONSENT_PID=$!
+cd "$GITHUB_WORKSPACE/example"
 SING_BOX_CORE=lx flutter test integration_test/lx_e2e_test.dart -d emulator-5554 --dart-define=E2E_HOST=10.0.2.2
