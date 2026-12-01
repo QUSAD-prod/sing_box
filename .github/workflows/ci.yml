@@ -1,8 +1,8 @@
 name: CI
 
+# No push-to-main trigger: merging a PR must not re-run the whole suite.
+# The publish gate checks the CI of the PR's head commit instead.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 

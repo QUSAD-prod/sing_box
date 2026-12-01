@@ -1,7 +1,7 @@
 name: Publish to pub.dev
 
 # Publishes the package when a version tag `v<pubspec version>` is pushed
-# (`git push origin v1.0.0`, or a GitHub release that creates the tag).
+# (`git push origin v1.1.0`, or a GitHub release that creates the tag).
 # pub.dev authenticates the job with GitHub's OIDC token: enable it once on
 # https://pub.dev/packages/sing_box/admin -> Automated publishing
 # (repository QUSAD-prod/sing_box, tag pattern `v{{version}}`, optionally
@@ -34,13 +34,17 @@ jobs:
           grep -q "^## $version\$" CHANGELOG.md || { echo "CHANGELOG.md has no '## $version' section" >&2; exit 1; }
       - name: libbox release assets match the pinned checksums
         run: scripts/verify_libbox_release.sh
-      # The commit of the tag must have passed CI (the tag is pushed after
-      # the merge, so the CI of main ran on this SHA).
+      # The code of the tag must have passed CI. CI runs on pull requests,
+      # not on pushes to main, so for a merge commit check the CI of the
+      # PR's head (a fast-forwarded tag is the PR head itself).
       - name: The CI of this commit must be green
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha="$(git rev-parse HEAD)"
+          pr_head="$(gh api "repos/QUSAD-prod/sing_box/commits/$sha/pulls" \
+            --jq '.[0].head.sha // empty' 2>/dev/null || true)"
+          sha="${pr_head:-$sha}"
           echo "Waiting for the CI of $sha to finish ..."
           for _ in $(seq 1 90); do
             conclusion="$(gh api "repos/QUSAD-prod/sing_box/actions/runs?head_sha=$sha" \
