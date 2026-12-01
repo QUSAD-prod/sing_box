@@ -102,47 +102,43 @@ kill switch settings, a reboot with On Demand enabled.
 
 ## 3. Publish the libbox release
 
-Only when `libbox-v<LIBBOX_VERSION>` does not exist yet. The release must
-contain **exactly** the files whose SHA-256 is committed.
+Only when the combined release `libbox-v<LIBBOX_VERSION>-lx.<n>` does not
+exist yet (one release for both cores; the tag encodes both versions). The
+release must contain **exactly** the files whose SHA-256 is committed.
 
 ```bash
-# Build (or keep the existing build/libbox/ files the checksums were taken from)
+# Build both cores (or keep the existing build/libbox/ and build/libbox-lx/
+# files the checksums were taken from)
 scripts/build_libbox.sh android apple
+scripts/build_libbox.sh android apple --core lx
 
 # Write their checksums into android/libbox.properties and ios/sing_box/Package.swift
 scripts/release_libbox.sh
-git add LIBBOX_VERSION android/libbox.properties ios/sing_box/Package.swift
-git commit -m "libbox <version>"
+git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
+git commit -m "libbox <version> + lx <lx version>"
 
-# Create the GitHub release libbox-v<version> with these two files
+# Create the combined GitHub release with the four files (libbox.aar,
+# Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 
-# The sing-box-lx core (LIBBOX_LX_VERSION, lx.* keys, libboxLx* lets), when
-# libbox-v<lx version> does not exist yet
-scripts/build_libbox.sh android apple --core lx
-scripts/release_libbox.sh --core lx
-git add LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
-git commit -m "libbox <lx version>"
-scripts/release_libbox.sh --core lx --publish
-
 # Download them back and compare with the pinned checksums (both cores; the
-# publish workflow runs it too and stops when the lx release is missing)
+# publish workflow runs it too and stops when the release is missing)
 scripts/verify_libbox_release.sh
 ```
 
 Never replace the assets of an existing libbox release with different files:
 published plugin versions pin the old checksums and would stop building
-(`release_libbox.sh` refuses without `--force`). Build a new sing-box version
-instead. The `libbox` workflow only builds the files for inspection; it never
-publishes.
+(`release_libbox.sh` refuses without `--force`). Bump a core version instead
+(the combined tag changes with either). The `libbox` workflow only builds the
+files for inspection; it never publishes.
 
 ### Without GitHub releases
 
 The files can be hosted anywhere over HTTPS with the layout
-`<base>/libbox-v<version>/libbox.aar` and
-`<base>/libbox-v<version>/Libbox.xcframework.zip`. Point the plugin to it
-before publishing - `baseUrl` in `android/libbox.properties` (keep the
-`/libbox-v{version}` suffix) and `libboxBaseURL` in `ios/sing_box/Package.swift`
+`<base>/<release tag>/libbox.aar`, `<base>/<release tag>/Libbox.xcframework.zip`
+and the `libbox-lx.aar` / `Libbox-lx.xcframework.zip` pair of the lx core.
+Point the plugin to it before publishing - `baseUrl` / `lx.baseUrl` in
+`android/libbox.properties` and `libboxBaseURL` in `ios/sing_box/Package.swift`
 - and run `scripts/verify_libbox_release.sh`. App developers can also override
 the location per build: Android with `SING_BOX_LIBBOX_AAR` /
 `SING_BOX_LIBBOX_BASE_URL`, iOS CocoaPods with

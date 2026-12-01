@@ -33,10 +33,11 @@ together with both platform implementations and the Dart method channel.
 
 ## The native core (libbox)
 
-The plugin downloads `libbox.aar` / `Libbox.xcframework.zip` from the GitHub
-release `libbox-v<LIBBOX_VERSION>` and verifies them with the SHA-256 pinned in
-`android/libbox.properties` and `ios/sing_box/Package.swift`. For development
-without that download, build and install local copies (git-ignored):
+The plugin downloads `libbox.aar` / `Libbox.xcframework.zip` (lx:
+`libbox-lx.aar` / `Libbox-lx.xcframework.zip`) from the combined GitHub
+release `libbox-v<LIBBOX_VERSION>-lx.<n>` and verifies them with the SHA-256
+pinned in `android/libbox.properties` and `ios/sing_box/Package.swift`. For
+development without that download, build and install local copies (git-ignored):
 
 ```bash
 scripts/build_libbox.sh android apple --install

@@ -174,8 +174,9 @@ built:
   next to the directory of the app's Podfile (`ios/libbox.rb`). Run
   `pod install` again after changing it.
 
-The lx framework comes from `libboxLxVersion` / `libboxLxChecksum` of
-`Package.swift` (local copy: `ios/sing_box/Frameworks/lx/`). The lx libbox
+The lx framework comes from the combined release (`libboxReleaseTag` of
+`Package.swift`, archive `Libbox-lx.xcframework.zip`) with `libboxLxVersion` /
+`libboxLxChecksum` (local copy: `ios/sing_box/Frameworks/lx/`). The lx libbox
 adds `writeDNSQuery` to `LibboxCommandClientHandlerProtocol`; the plugin
 target compiles `Sources/sing_box/Core/<core>` with a per-core base class of
 its handler. Switching the core needs a clean build (`flutter clean` and
@@ -215,9 +216,10 @@ otherwise.
 
 `Libbox.xcframework` (~200 MB unpacked) is not part of the pub package.
 
-* **Swift Package Manager** downloads `Libbox.xcframework.zip` from the
-  GitHub release `libbox-v<version>` and verifies the checksum in
-  `ios/sing_box/Package.swift`.
+* **Swift Package Manager** downloads `Libbox.xcframework.zip` (lx:
+  `Libbox-lx.xcframework.zip`) from the combined GitHub release
+  (`libboxReleaseTag` in `ios/sing_box/Package.swift`) and verifies the
+  checksum there.
 * **CocoaPods** (`ios/libbox.rb`) uses, in this order: a local
   `ios/sing_box/Frameworks/Libbox.xcframework`; the zip given by
   `SING_BOX_LIBBOX_XCFRAMEWORK_ZIP`; a download into

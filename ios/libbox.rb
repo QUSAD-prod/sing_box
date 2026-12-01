@@ -13,8 +13,9 @@
 #      lx: `sing_box/Frameworks/lx/Libbox.xcframework`);
 #   2. the environment variable `SING_BOX_LIBBOX_XCFRAMEWORK_ZIP` - a local
 #      `Libbox.xcframework.zip` (offline builds);
-#   3. a download of `<base>/libbox-v<version>/Libbox.xcframework.zip` into
-#      `~/Library/Caches/sing_box/libbox/<version>/`, verified with SHA-256.
+#   3. a download of `<base>/<libboxReleaseTag>/<archive>` into
+#      `~/Library/Caches/sing_box/libbox/<version>/`, verified with SHA-256
+#      (both cores share one release; the lx archive is Libbox-lx.xcframework.zip).
 #      `SING_BOX_LIBBOX_BASE_URL` overrides the base URL (mirrors).
 #
 # The archive is unpacked into `sing_box/Frameworks/` so that both pods
@@ -96,10 +97,12 @@ module SingBoxLibbox
     version = value(manifest, lx? ? 'libboxLxVersion' : 'libboxVersion')
     checksum = value(manifest, lx? ? 'libboxLxChecksum' : 'libboxChecksum').downcase
     base = (ENV['SING_BOX_LIBBOX_BASE_URL'] || value(manifest, 'libboxBaseURL')).chomp('/')
+    tag = value(manifest, 'libboxReleaseTag')
+    archive = lx? ? 'Libbox-lx.xcframework.zip' : 'Libbox.xcframework.zip'
 
     zip = ENV['SING_BOX_LIBBOX_XCFRAMEWORK_ZIP']
     if zip.nil? || zip.empty?
-      zip = cached_download("#{base}/libbox-v#{version}/Libbox.xcframework.zip", version, checksum)
+      zip = cached_download("#{base}/#{tag}/#{archive}", version, checksum)
     else
       raise "sing_box: #{zip} does not exist (SING_BOX_LIBBOX_XCFRAMEWORK_ZIP)" unless File.file?(zip)
 

@@ -19,6 +19,9 @@ let libboxChecksum = "8bca7d8f5f8615df5d719a0e50fd2364d041cd2182ebda2d981d1e7494
 let libboxLxVersion = "1.14.4-lx.25"
 let libboxLxChecksum = "6839dc8e1f7e5d98f10a8e5000c63145f5cbdd005a1099f5af20b520134cf345"
 let libboxBaseURL = "https://github.com/QUSAD-prod/sing_box/releases/download"
+// Both cores live in ONE release whose tag encodes both versions; the lx
+// archive is named Libbox-lx.xcframework.zip (inside: Libbox.xcframework).
+let libboxReleaseTag = "libbox-v1.14.7-lx.43"
 
 // The core to link: `SING_BOX_CORE=lx` in the environment of the build
 // (`flutter build ios`, `xcodebuild`, or Xcode started from such a shell)
@@ -39,7 +42,7 @@ let libboxTarget: Target = hasLocalLibbox
     ? .binaryTarget(name: "Libbox", path: localLibboxPath)
     : .binaryTarget(
         name: "Libbox",
-        url: "\(libboxBaseURL)/libbox-v\(isLx ? libboxLxVersion : libboxVersion)/Libbox.xcframework.zip",
+        url: "\(libboxBaseURL)/\(libboxReleaseTag)/\(isLx ? "Libbox-lx.xcframework.zip" : "Libbox.xcframework.zip")",
         checksum: isLx ? libboxLxChecksum : libboxChecksum
     )
 

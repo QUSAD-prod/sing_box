@@ -12,7 +12,9 @@
 # `ios/sing_box/Frameworks/Libbox.xcframework`; for lx `android/libs/libbox-lx.aar`
 # and `ios/sing_box/Frameworks/lx/Libbox.xcframework`), which is what the example
 # app and local development use. Release archives and SHA-256 checksums are
-# written to `build/libbox/` (lx: `build/libbox-lx/`).
+# written to `build/libbox/` (`libbox.aar`, `Libbox.xcframework.zip`) and
+# `build/libbox-lx/` (`libbox-lx.aar`, `Libbox-lx.xcframework.zip`) - distinct
+# names so both cores fit into one GitHub release.
 #
 # Environment variables:
 #   SING_BOX_CORE      core to build: standard (default) or lx; `--core` wins
@@ -62,6 +64,8 @@ case "$CORE" in
     VERSION_FILE="$ROOT_DIR/LIBBOX_VERSION"
     REPO_URL="https://github.com/SagerNet/sing-box.git"
     OUT_DIR="$ROOT_DIR/build/libbox"
+    AAR_NAME="libbox.aar"
+    ZIP_NAME="Libbox.xcframework.zip"
     INSTALL_AAR="$ROOT_DIR/android/libs/libbox.aar"
     INSTALL_XCFRAMEWORK="$ROOT_DIR/ios/sing_box/Frameworks/Libbox.xcframework"
     ;;
@@ -69,6 +73,8 @@ case "$CORE" in
     VERSION_FILE="$ROOT_DIR/LIBBOX_LX_VERSION"
     REPO_URL="https://github.com/Leadaxe/sing-box-lx.git"
     OUT_DIR="$ROOT_DIR/build/libbox-lx"
+    AAR_NAME="libbox-lx.aar"
+    ZIP_NAME="Libbox-lx.xcframework.zip"
     INSTALL_AAR="$ROOT_DIR/android/libs/libbox-lx.aar"
     INSTALL_XCFRAMEWORK="$ROOT_DIR/ios/sing_box/Frameworks/lx/Libbox.xcframework"
     # The lx extras on top of the standard set (each behind its own tag in the
@@ -140,7 +146,7 @@ build_android() {
   (
     cd "$SRC_DIR"
     gomobile bind -v \
-      -o "$OUT_DIR/libbox.aar" \
+      -o "$OUT_DIR/$AAR_NAME" \
       -target "$ANDROID_TARGETS" \
       -androidapi "$ANDROID_API" \
       -javapkg=io.nekohasekai \
@@ -150,13 +156,13 @@ build_android() {
       -tags "$LIBBOX_TAGS" \
       ./experimental/libbox
   )
-  rm -f "$OUT_DIR/libbox-sources.jar"
-  (cd "$OUT_DIR" && shasum -a 256 libbox.aar > libbox.aar.sha256)
-  log "Android: $OUT_DIR/libbox.aar ($(du -h "$OUT_DIR/libbox.aar" | cut -f1))"
+  rm -f "$OUT_DIR/${AAR_NAME%.aar}-sources.jar"
+  (cd "$OUT_DIR" && shasum -a 256 "$AAR_NAME" > "$AAR_NAME.sha256")
+  log "Android: $OUT_DIR/$AAR_NAME ($(du -h "$OUT_DIR/$AAR_NAME" | cut -f1))"
 
   if [[ $INSTALL -eq 1 ]]; then
     mkdir -p "$(dirname "$INSTALL_AAR")"
-    cp "$OUT_DIR/libbox.aar" "$INSTALL_AAR"
+    cp "$OUT_DIR/$AAR_NAME" "$INSTALL_AAR"
     log "Installed ${INSTALL_AAR#"$ROOT_DIR"/}"
   fi
 }
@@ -182,11 +188,11 @@ build_apple() {
   "$ROOT_DIR/scripts/flatten_xcframework.sh" "$OUT_DIR/Libbox.xcframework" 15.0
   (
     cd "$OUT_DIR"
-    rm -f Libbox.xcframework.zip
-    ditto -c -k --sequesterRsrc --keepParent Libbox.xcframework Libbox.xcframework.zip
-    shasum -a 256 Libbox.xcframework.zip > Libbox.xcframework.zip.sha256
+    rm -f "$ZIP_NAME"
+    ditto -c -k --sequesterRsrc --keepParent Libbox.xcframework "$ZIP_NAME"
+    shasum -a 256 "$ZIP_NAME" > "$ZIP_NAME.sha256"
   )
-  log "Apple: $OUT_DIR/Libbox.xcframework.zip ($(du -h "$OUT_DIR/Libbox.xcframework.zip" | cut -f1))"
+  log "Apple: $OUT_DIR/$ZIP_NAME ($(du -h "$OUT_DIR/$ZIP_NAME" | cut -f1))"
 
   if [[ $INSTALL -eq 1 ]]; then
     mkdir -p "$(dirname "$INSTALL_XCFRAMEWORK")"

@@ -117,47 +117,43 @@ flutter build ios --release --no-codesign
 
 ## 3. Релиз libbox
 
-Только если релиза `libbox-v<LIBBOX_VERSION>` ещё нет. В нём должны лежать
+Только если объединённого релиза `libbox-v<LIBBOX_VERSION>-lx.<n>` ещё нет
+(один релиз на оба ядра; тег кодирует обе версии). В нём должны лежать
 **ровно** те файлы, чьи SHA-256 закоммичены.
 
 ```bash
-# Сборка (или оставь уже имеющиеся build/libbox/, с которых сняты контрольные суммы)
+# Сборка обоих ядер (или оставь уже имеющиеся build/libbox/ и build/libbox-lx/,
+# с которых сняты контрольные суммы)
 scripts/build_libbox.sh android apple
+scripts/build_libbox.sh android apple --core lx
 
 # Записать их SHA-256 в android/libbox.properties и ios/sing_box/Package.swift
 scripts/release_libbox.sh
-git add LIBBOX_VERSION android/libbox.properties ios/sing_box/Package.swift
-git commit -m "libbox <версия>"
+git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
+git commit -m "libbox <версия> + lx <lx-версия>"
 
-# Создать GitHub-релиз libbox-v<версия> с этими двумя файлами
+# Создать объединённый GitHub-релиз с четырьмя файлами (libbox.aar,
+# Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 
-# Ядро sing-box-lx (LIBBOX_LX_VERSION, ключи lx.*, let libboxLx*), если
-# релиза libbox-v<lx-версия> ещё нет
-scripts/build_libbox.sh android apple --core lx
-scripts/release_libbox.sh --core lx
-git add LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
-git commit -m "libbox <lx-версия>"
-scripts/release_libbox.sh --core lx --publish
-
 # Скачать их обратно и сверить с закреплёнными суммами (оба ядра; workflow
-# публикации запускает то же самое и останавливается без lx-релиза)
+# публикации запускает то же самое и останавливается без релиза)
 scripts/verify_libbox_release.sh
 ```
 
 **Никогда** не заменяй файлы существующего libbox-релиза другими: уже
 опубликованные версии плагина привязаны к старым суммам и перестанут
 собираться (`release_libbox.sh` без `--force` откажется). Нужна другая сборка —
-выпускай новую версию. Workflow `libbox` только собирает файлы для проверки и
-ничего не публикует.
+выпускай новую версию ядра (объединённый тег меняется с любой из версий).
+Workflow `libbox` только собирает файлы для проверки и ничего не публикует.
 
 ### Без GitHub-релизов
 
 Файлы можно разместить на любом HTTPS-хостинге со структурой
-`<base>/libbox-v<версия>/libbox.aar` и
-`<base>/libbox-v<версия>/Libbox.xcframework.zip`. Перед публикацией плагина
-укажи адрес: `baseUrl` в `android/libbox.properties` (суффикс
-`/libbox-v{version}` оставить) и `libboxBaseURL` в
+`<base>/<тег релиза>/libbox.aar`, `<base>/<тег релиза>/Libbox.xcframework.zip`
+и парой `libbox-lx.aar` / `Libbox-lx.xcframework.zip` для lx-ядра. Перед
+публикацией плагина укажи адрес: `baseUrl` / `lx.baseUrl` в
+`android/libbox.properties` и `libboxBaseURL` в
 `ios/sing_box/Package.swift`, затем `scripts/verify_libbox_release.sh`.
 Разработчики приложений могут переопределить источник при сборке: Android —
 `SING_BOX_LIBBOX_AAR` / `SING_BOX_LIBBOX_BASE_URL`, iOS CocoaPods —
