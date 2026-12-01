@@ -44,7 +44,7 @@ major version, new features the minor version, fixes the patch version.
    - the install snippet in `README.md` (`sing_box: ^x.y.z`).
 2. Add a `## x.y.z` section at the top of `CHANGELOG.md` (Added / Changed /
    Fixed). The publish workflow refuses a tag without it.
-3. If the sing-box version changes: update `LIBBOX_VERSION`, rebuild libbox
+3. If the sing-box version changes: update `LIBBOX_VERSION` and `LIBBOX_LX_VERSION`, rebuild libbox
    (step 3) and mention the new core in the changelog and the README badge.
 
 ```bash
@@ -104,7 +104,7 @@ kill switch settings, a reboot with On Demand enabled.
 ## 3. Publish the libbox release
 
 Only when the combined release `libbox-for-<plugin version>` does not
-exist yet (one release for both cores; the tag encodes both versions). The
+exist yet (one release for both cores; the tag encodes the plugin version). The
 release must contain **exactly** the files whose SHA-256 is committed.
 
 ```bash
@@ -118,7 +118,7 @@ scripts/release_libbox.sh
 git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
 git commit -m "libbox <version> + lx <lx version>"
 
-# Create the combined GitHub release with the four binaries (libbox.aar,
+# Create the combined GitHub release with the four binaries plus a source archive of each core (libbox.aar,
 # Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 
@@ -129,8 +129,7 @@ scripts/verify_libbox_release.sh
 
 Never replace the assets of an existing libbox release with different files:
 published plugin versions pin the old checksums and would stop building
-(`release_libbox.sh` refuses without `--force`). Bump a core version instead
-(the combined tag changes with either). The `libbox` workflow only builds the
+(`release_libbox.sh` refuses without `--force`). Bump the plugin version instead (the combined tag follows the plugin version; a core bump alone reuses the tag and needs --force). The `libbox` workflow only builds the
 files for inspection; it never publishes.
 
 ### Without GitHub releases

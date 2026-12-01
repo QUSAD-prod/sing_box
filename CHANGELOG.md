@@ -1,6 +1,7 @@
 ## 1.1.0
 
 ### Added
+- Bundled cores: sing-box 1.14.7 and sing-box-lx 1.14.6-lx.43, published together as `libbox-for-1.1.0` with source archives; building libbox now requires Go 1.26+.
 - The sing-box-lx core: `sing_box: core: lx` in the app's `pubspec.yaml`
   (Android and iOS with CocoaPods), `SING_BOX_CORE=lx` (all builds, the only
   way for iOS with Swift Package Manager) or Gradle `singBox.core` links the
@@ -9,7 +10,7 @@
   `SingBoxCore`, `SingBoxCoreFeature`, and `SingBoxExtended` (same object as
   `SingBox.instance`) for the members that need the lx core.
   `scripts/build_libbox.sh --core lx` builds its libbox,
-  `scripts/release_libbox.sh --core lx` publishes it and
+  `scripts/release_libbox.sh` publishes both cores in one release and
   `scripts/verify_libbox_release.sh` checks both cores.
 - Share links for the sing-box-lx core: the XHTTP transport on `vless://`,
   `vmess://` and `trojan://` (`type=xhttp`, `mode`, Xray `extra` JSON

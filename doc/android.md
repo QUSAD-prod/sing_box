@@ -5,7 +5,7 @@ details of the Android implementation.
 
 ## How it works
 
-* The sing-box core (libbox 1.14.4, `libbox.so`) runs **in your app's main
+* The sing-box core (libbox 1.14.7, `libbox.so`) runs **in your app's main
   process** inside `SingBoxVpnService`, a foreground `VpnService` with the
   `systemExempted` type. No executable is spawned, so there are no
   `useLegacyPackaging`, AAB or SELinux issues.
@@ -263,7 +263,7 @@ Gradle property `singBox.core=lx` link the sing-box-lx libbox (README
 copy and compiles `src/core-lx/kotlin` instead of `src/core-standard/kotlin`:
 the lx libbox adds members to its interfaces (`CommandClientHandler
 .writeDNSQuery`), so the classes implementing them get a per-core base class
-there. The lx AAR is ~4 MB larger than the standard one.
+there. The lx AAR is ~5 MB larger than the standard one.
 
 ## ProGuard / R8
 
@@ -289,7 +289,7 @@ For CI without internet access, download `libbox.aar` beforehand and set
 `SING_BOX_LIBBOX_AAR`, for example in `android/gradle.properties`:
 
 ```properties
-singBox.libboxAar=/opt/cache/libbox-1.14.4.aar
+singBox.libboxAar=/opt/cache/libbox-1.14.7.aar
 ```
 
 To build libbox yourself see

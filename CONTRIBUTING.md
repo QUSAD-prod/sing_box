@@ -64,7 +64,7 @@ supported Flutter
 (`MIN_FLUTTER` in `.github/workflows/ci.yml`, keep it in sync with
 `environment.flutter` in `pubspec.yaml`) for Android and iOS (CocoaPods and
 SwiftPM). The builds run only after the *libbox release* job confirmed that
-the libbox files of `LIBBOX_VERSION` are published with the pinned checksums
+the libbox files of both cores (`LIBBOX_VERSION` and `LIBBOX_LX_VERSION`) are published with the pinned checksums
 (`scripts/verify_libbox_release.sh`).
 
 ### Config tests with the real sing-box
@@ -73,10 +73,10 @@ Every config the toolkit generates is validated with `sing-box check` when
 `SING_BOX_BIN` points to a sing-box CLI of the `LIBBOX_VERSION`:
 
 ```bash
-git clone --depth 1 --branch v1.14.4 https://github.com/SagerNet/sing-box.git /tmp/sing-box
+git clone --depth 1 --branch v1.14.7 https://github.com/SagerNet/sing-box.git /tmp/sing-box
 (cd /tmp/sing-box && go build -trimpath \
   -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api \
-  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.4" \
+  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.7" \
   -o /tmp/sing-box-cli ./cmd/sing-box)
 SING_BOX_BIN=/tmp/sing-box-cli flutter test
 ```
@@ -91,12 +91,12 @@ checked by a sing-box-lx CLI of the `LIBBOX_LX_VERSION` in `SING_BOX_LX_BIN`
 submodules; build it with the tags of the lx libbox:
 
 ```bash
-git clone --depth 1 --branch v1.14.4-lx.25 https://github.com/Leadaxe/sing-box-lx.git /tmp/sing-box-lx
+git clone --depth 1 --branch v1.14.6-lx.43 https://github.com/Leadaxe/sing-box-lx.git /tmp/sing-box-lx
 git -C /tmp/sing-box-lx submodule update --init \
   submodules/wireguard-go submodules/sing-tun submodules/gvisor submodules/utls
 (cd /tmp/sing-box-lx && go build -trimpath \
   -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_xhttp,with_awg,with_lx_command,with_lx_chain,with_lx_idle_suspend,with_trusttunnel \
-  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.4-lx.25 -checklinkname=0" \
+  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.6-lx.43 -checklinkname=0" \
   -o /tmp/sing-box-lx-cli ./cmd/sing-box)
 SING_BOX_BIN=/tmp/sing-box-cli SING_BOX_LX_BIN=/tmp/sing-box-lx-cli flutter test
 ```

@@ -44,7 +44,7 @@
    - сниппет установки в `README.md` (`sing_box: ^x.y.z`).
 2. Добавь раздел `## x.y.z` в начало `CHANGELOG.md` (Added / Changed / Fixed).
    Без него workflow публикации откажется работать.
-3. Если меняется версия sing-box: обнови `LIBBOX_VERSION`, пересобери libbox
+3. Если меняется версия sing-box: обнови `LIBBOX_VERSION` и `LIBBOX_LX_VERSION`, пересобери libbox
    (шаг 3), упомяни новое ядро в CHANGELOG и бейдже README.
 
 ```bash
@@ -73,10 +73,10 @@ dart pub global run pana --no-warning .
 Сборка sing-box CLI для `SING_BOX_BIN` (один раз на версию):
 
 ```bash
-git clone --depth 1 --branch v1.14.4 https://github.com/SagerNet/sing-box.git /tmp/sing-box
+git clone --depth 1 --branch v1.14.7 https://github.com/SagerNet/sing-box.git /tmp/sing-box
 (cd /tmp/sing-box && go build -trimpath \
   -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api \
-  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.4" \
+  -ldflags "-X github.com/sagernet/sing-box/constant.Version=1.14.7" \
   -o /tmp/sing-box-cli ./cmd/sing-box)
 ```
 
@@ -119,7 +119,7 @@ flutter build ios --release --no-codesign
 ## 3. Релиз libbox
 
 Только если объединённого релиза `libbox-for-<версия плагина>` ещё нет
-(один релиз на оба ядра; тег кодирует обе версии). В нём должны лежать
+(один релиз на оба ядра; тег кодирует версию плагина). В нём должны лежать
 **ровно** те файлы, чьи SHA-256 закоммичены.
 
 ```bash
@@ -133,7 +133,7 @@ scripts/release_libbox.sh
 git add LIBBOX_VERSION LIBBOX_LX_VERSION android/libbox.properties ios/sing_box/Package.swift
 git commit -m "libbox <версия> + lx <lx-версия>"
 
-# Создать объединённый GitHub-релиз с четырьмя бинарниками (libbox.aar,
+# Создать объединённый GitHub-релиз с четырьмя бинарниками плюс source-архив каждого ядра (libbox.aar,
 # Libbox.xcframework.zip, libbox-lx.aar, Libbox-lx.xcframework.zip)
 scripts/release_libbox.sh --publish
 
@@ -145,7 +145,7 @@ scripts/verify_libbox_release.sh
 **Никогда** не заменяй файлы существующего libbox-релиза другими: уже
 опубликованные версии плагина привязаны к старым суммам и перестанут
 собираться (`release_libbox.sh` без `--force` откажется). Нужна другая сборка —
-выпускай новую версию ядра (объединённый тег меняется с любой из версий).
+выпускай новую версию плагина (объединённый тег следует за версией плагина; бамп только ядра переиспользует тег и требует --force).
 Workflow `libbox` только собирает файлы для проверки и ничего не публикует.
 
 ### Без GitHub-релизов

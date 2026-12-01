@@ -4,6 +4,10 @@ name: CI
 # The publish gate checks the CI of the PR's head commit instead.
 on:
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'doc/**'
+      - 'example/screenshots/**'
   workflow_dispatch:
 
 concurrency:

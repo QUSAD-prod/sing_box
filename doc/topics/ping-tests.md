@@ -62,4 +62,4 @@ The speed test measures download / upload capacity and responsiveness
 (RFC-style network quality); the STUN test reports the external address and
 the NAT mapping / UDP behaviour.
 
-Back to the [README](../README.md) · [Servers & subscriptions](servers-subscriptions.md)
+Back to the [README](../../README.md) · [Servers & subscriptions](servers-subscriptions.md)
