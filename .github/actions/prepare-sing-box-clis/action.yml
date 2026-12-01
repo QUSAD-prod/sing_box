@@ -15,7 +15,7 @@ runs:
     - uses: actions/setup-go@v7
       if: steps.sing-box-cli.outputs.cache-hit != 'true'
       with:
-        go-version: '1.25'
+        go-version: '1.26'
         cache: false
     - name: Build the sing-box CLI
       if: steps.sing-box-cli.outputs.cache-hit != 'true'
@@ -38,7 +38,7 @@ runs:
     - uses: actions/setup-go@v7
       if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'
       with:
-        go-version: '1.25'
+        go-version: '1.26'
         cache: false
     - name: Build the sing-box-lx CLI
       if: steps.sing-box-lx-cli.outputs.cache-hit != 'true'

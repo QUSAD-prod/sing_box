@@ -572,7 +572,7 @@ scripts/build_libbox.sh android apple --install
 The script fetches the sing-box version from `LIBBOX_VERSION`, installs
 SagerNet's `gomobile` and builds `build/libbox/libbox.aar` and
 `build/libbox/Libbox.xcframework(.zip)` with SHA-256 files. `--install` copies
-them into the plugin so local builds skip the download. Requirements: Go 1.25+,
+them into the plugin so local builds skip the download. Requirements: Go 1.26+,
 Android SDK + NDK, JDK 17/21, Xcode. Set `LIBBOX_TAGS` to change the compiled
 features. `--core lx` builds the sing-box-lx core (version from
 `LIBBOX_LX_VERSION`) into `build/libbox-lx/`; `--install` then puts it at

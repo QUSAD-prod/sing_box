@@ -29,7 +29,7 @@ together with both platform implementations and the Dart method channel.
   supported by the Android Gradle Plugin yet).
 - iOS: Xcode, CocoaPods (for the CocoaPods mode). VPN tunnels need a device and
   a paid Apple Developer team; the Simulator runs everything except the tunnel.
-- Go 1.25+ for building libbox or the sing-box CLI.
+- Go 1.26+ for building libbox or the sing-box CLI.
 
 ## The native core (libbox)
 
