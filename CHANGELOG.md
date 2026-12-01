@@ -1,3 +1,11 @@
+## 1.1.1
+
+### Fixed
+- Documentation: correct the bundled core versions (sing-box 1.14.7 and
+  sing-box-lx 1.14.6-lx.43), the combined libbox release tag scheme, the
+  removed `--core lx` flag of `release_libbox.sh`, and broken "Back to the
+  README" links in the topic pages. No code or behavior changes.
+
 ## 1.1.0
 
 ### Added

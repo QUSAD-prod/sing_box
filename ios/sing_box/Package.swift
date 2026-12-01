@@ -21,7 +21,7 @@ let libboxLxChecksum = "b7da71951be6dbce0f9ec3c51a4d70433bf61a50d064faedafc2e8cf
 let libboxBaseURL = "https://github.com/QUSAD-prod/sing_box/releases/download"
 // Both cores live in ONE release whose tag encodes both versions; the lx
 // archive is named Libbox-lx.xcframework.zip (inside: Libbox.xcframework).
-let libboxReleaseTag = "libbox-for-1.1.0"
+let libboxReleaseTag = "libbox-for-1.1.1"
 
 // The core to link: `SING_BOX_CORE=lx` in the environment of the build
 // (`flutter build ios`, `xcodebuild`, or Xcode started from such a shell)
